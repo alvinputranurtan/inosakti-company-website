@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../inc/inventory_agent.php';
 require_once __DIR__ . '/../inc/inventory_image.php';
+require_once __DIR__ . '/../inc/inventory_repository.php';
 
 function inventory_agent_assert(bool $condition, string $message): void
 {
@@ -34,6 +35,41 @@ inventory_agent_assert_rejected(
     fn () => inventory_agent_validate_image_metadata('text/plain', 100),
     'Non-image responses must be rejected.'
 );
+inventory_agent_assert_rejected(
+    fn () => inventory_repository_source_url(['url' => 'https://example.com/listing']),
+    'Only approved Indonesian marketplace sources must be accepted.'
+);
+inventory_agent_assert_rejected(
+    fn () => inventory_image_assert_public_host('images.tokopedia.com', static fn (string $host): array => ['127.0.0.1']),
+    'Marketplace hosts resolving to private addresses must be rejected.'
+);
+inventory_agent_assert_rejected(
+    fn () => inventory_image_validate_dimensions(10001, 1),
+    'Images wider than the safe dimension cap must be rejected.'
+);
+inventory_agent_assert_rejected(
+    fn () => inventory_image_validate_dimensions(5000, 5000),
+    'Images exceeding the safe pixel cap must be rejected.'
+);
+$firstOutputName = inventory_image_output_filename('ESP32 DOIT');
+$secondOutputName = inventory_image_output_filename('ESP32 DOIT');
+inventory_agent_assert($firstOutputName !== $secondOutputName, 'Generated image output names must be collision resistant.');
+$descriptionProduct = ['full_description' => ''];
+inventory_agent_assert_rejected(
+    fn () => inventory_repository_enrichment_preview($descriptionProduct, [
+        'enrichment' => 'all',
+        'enrichment_data' => ['description' => 'Official ESP32 development board.'],
+    ]),
+    'Description updates must include a source record.'
+);
+$descriptionPreview = inventory_repository_enrichment_preview($descriptionProduct, [
+    'enrichment' => 'all',
+    'enrichment_data' => [
+        'description' => 'Official ESP32 development board.',
+        'description_source_url' => 'https://www.tokopedia.com/example/esp32-doit',
+    ],
+]);
+inventory_agent_assert(count($descriptionPreview['sources']) === 1, 'Description updates must retain their provenance source.');
 $proposal = inventory_agent_build_stock_proposal(['id' => 7, 'stock' => 8], ['kind' => 'add_stock', 'quantity' => 5, 'enrichment' => 'none']);
 assert($proposal['stock_before'] === 8 && $proposal['stock_after'] === 13);
 

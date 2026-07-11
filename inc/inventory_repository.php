@@ -41,10 +41,42 @@ function inventory_repository_source_url(array $source): string
 {
     $url = trim((string) ($source['url'] ?? ''));
     $parts = parse_url($url);
-    if (!is_array($parts) || ($parts['scheme'] ?? '') !== 'https' || empty($parts['host'])) {
-        throw new InvalidArgumentException('Enrichment source URLs must use HTTPS.');
+    if (!is_array($parts) || strtolower((string) ($parts['scheme'] ?? '')) !== 'https' || empty($parts['host']) || isset($parts['user']) || isset($parts['pass'])) {
+        throw new InvalidArgumentException('Enrichment source URLs must be HTTPS URLs without credentials.');
     }
+    inventory_image_marketplace_host((string) $parts['host']);
     return $url;
+}
+
+function inventory_repository_description_sources(array $data): array
+{
+    $candidates = $data['description_sources'] ?? null;
+    if ($candidates === null && array_key_exists('description_source_url', $data)) {
+        $candidates = [[
+            'url' => $data['description_source_url'],
+            'facts' => $data['description_source_facts'] ?? [],
+        ]];
+    }
+    if (!is_array($candidates) || $candidates === [] || !array_is_list($candidates)) {
+        throw new InvalidArgumentException('Description enrichment requires at least one source URL.');
+    }
+
+    $sources = [];
+    foreach ($candidates as $source) {
+        if (!is_array($source)) {
+            throw new InvalidArgumentException('Each description source must be an object.');
+        }
+        $facts = $source['facts'] ?? [];
+        if (!is_array($facts) || ($facts !== [] && array_is_list($facts))) {
+            throw new InvalidArgumentException('Description source facts must be an object.');
+        }
+        $sources[] = [
+            'source_type' => 'description',
+            'source_url' => inventory_repository_source_url($source),
+            'facts' => $facts,
+        ];
+    }
+    return $sources;
 }
 
 function inventory_repository_enrichment_preview(array $product, array $command): array
@@ -97,10 +129,7 @@ function inventory_repository_enrichment_preview(array $product, array $command)
         if ($description === '') {
             throw new InvalidArgumentException('Descriptions cannot be empty.');
         }
-        $descriptionUrl = trim((string) ($data['description_source_url'] ?? ''));
-        if ($descriptionUrl !== '') {
-            $sources[] = ['source_type' => 'description', 'source_url' => inventory_repository_source_url(['url' => $descriptionUrl]), 'facts' => []];
-        }
+        $sources = array_merge($sources, inventory_repository_description_sources($data));
         if (!$onlyEmpty || trim((string) ($product['full_description'] ?? '')) === '') {
             $changes['full_description'] = $description;
         }
@@ -148,6 +177,10 @@ function inventory_repository_apply_enrichment(mysqli $db, int $actionId, int $p
         $types .= $field === 'price' ? 'd' : 's';
         $values[] = $field === 'price' ? (float) $changes[$field] : (string) $changes[$field];
     }
+    // Persist provenance in the same transaction before applying sourced fields.
+    foreach ($enrichment['sources'] as $source) {
+        inventory_repository_insert_enrichment_source($db, $actionId, $productId, $source);
+    }
     if ($set !== []) {
         $types .= 'i';
         $values[] = $productId;
@@ -161,10 +194,6 @@ function inventory_repository_apply_enrichment(mysqli $db, int $actionId, int $p
         $statement->execute();
         $statement->close();
     }
-    foreach ($enrichment['sources'] as $source) {
-        inventory_repository_insert_enrichment_source($db, $actionId, $productId, $source);
-    }
-
     return $changes;
 }
 
