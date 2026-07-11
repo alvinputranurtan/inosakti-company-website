@@ -12,6 +12,7 @@ assert(isset($arrayBody['error']));
 
 $ctx = stream_context_create(['http' => ['method' => 'POST', 'header' => $headers, 'content' => json_encode($payload, JSON_THROW_ON_ERROR), 'ignore_errors' => true]]);
 $body = json_decode((string) file_get_contents($base . '/api/inventory-agent.php', false, $ctx), true, 512, JSON_THROW_ON_ERROR);
+assert(($body['error'] ?? '') !== 'A command object is required.');
 assert($body['status'] === 'pending' && $body['action_id'] > 0);
 
 $wrongOwnerHeaders = "Content-Type: application/json\r\nAuthorization: Bearer " . getenv('INOSAKTI_INVENTORY_API_TOKEN') . "\r\nX-Hermes-Owner-Id: wrong-owner\r\n";
