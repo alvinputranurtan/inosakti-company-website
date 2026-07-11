@@ -18,3 +18,9 @@
 ## Environment note
 
 The project Apache vhost does not forward the `Authorization` request header to PHP, so the disposable test used PHP's built-in server to exercise the same API code. This pre-existing vhost issue is outside Task 5's requested files and was not changed.
+
+## Review follow-up
+
+- Added explicit `reply` and `inline` approval modes. Reply approval now writes only `approved_at`; inline approval writes both `approved_at` and `applied_at`.
+- Extended the disposable API test to prove those persisted timestamp semantics, require the complete repeated approval response to equal the persisted original, and replay a directly persisted failed action. The terminal replay returns HTTP 409 while leaving its status, timestamps, and mutation count unchanged.
+- Rebuilt the isolated web image and ran the mutation-enabled API test twice; both runs passed. PHP lint also passed for all three Task 5 source/test files.

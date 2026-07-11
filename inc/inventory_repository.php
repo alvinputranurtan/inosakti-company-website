@@ -344,16 +344,20 @@ function inventory_repository_insert_mutation(mysqli $db, int $actionId, int $pr
     $statement->close();
 }
 
-function inventory_repository_mark_applied(mysqli $db, int $actionId, array $result): void
+function inventory_repository_mark_applied(mysqli $db, int $actionId, array $result, string $approvalMode): void
 {
     $resultPayload = inventory_repository_json($result);
-    $statement = $db->prepare('UPDATE inventory_agent_actions SET status=\'applied\', approved_at=NOW(), applied_at=NOW(), result_payload=? WHERE id=?');
+    if (!in_array($approvalMode, ['reply', 'inline'], true)) {
+        throw new InvalidArgumentException('Inventory approval mode is invalid.');
+    }
+    $appliedAt = $approvalMode === 'inline' ? ', applied_at=NOW()' : '';
+    $statement = $db->prepare("UPDATE inventory_agent_actions SET status='applied', approved_at=NOW(){$appliedAt}, result_payload=? WHERE id=?");
     $statement->bind_param('si', $resultPayload, $actionId);
     $statement->execute();
     $statement->close();
 }
 
-function inventory_apply(mysqli $db, int $actionId, string $ownerId): array
+function inventory_apply(mysqli $db, int $actionId, string $ownerId, string $approvalMode): array
 {
     if ($actionId <= 0 || trim($ownerId) === '') {
         throw new InvalidArgumentException('Action ID and owner are required.');
@@ -439,7 +443,7 @@ function inventory_apply(mysqli $db, int $actionId, string $ownerId): array
         if (isset($finalProposal['enrichment_changes'])) {
             $result['enrichment_changes'] = $finalProposal['enrichment_changes'];
         }
-        inventory_repository_mark_applied($db, $actionId, $result);
+        inventory_repository_mark_applied($db, $actionId, $result, $approvalMode);
         $db->commit();
         return $result;
     } catch (Throwable $exception) {

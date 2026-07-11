@@ -45,6 +45,51 @@ function inventory_api_test_product_stock(int $productId): int
     return (int) $row['stock'];
 }
 
+function inventory_api_test_action_timestamps(int $actionId): array
+{
+    require __DIR__ . '/../inc/config.php';
+    $db = new mysqli(
+        (string) $dbConfig['host'],
+        (string) $dbConfig['user'],
+        (string) $dbConfig['pass'],
+        (string) $dbConfig['name'],
+        (int) $dbConfig['port']
+    );
+    inosakti_init_db_connection($db);
+    $statement = $db->prepare('SELECT status, approved_at, applied_at, (SELECT COUNT(*) FROM inventory_stock_mutations WHERE action_id=inventory_agent_actions.id) AS mutation_count FROM inventory_agent_actions WHERE id=?');
+    $statement->bind_param('i', $actionId);
+    $statement->execute();
+    $row = $statement->get_result()->fetch_assoc();
+    $statement->close();
+    $db->close();
+    assert(is_array($row));
+    return $row;
+}
+
+function inventory_api_test_create_terminal_action(string $key, string $ownerId): int
+{
+    require __DIR__ . '/../inc/config.php';
+    $db = new mysqli(
+        (string) $dbConfig['host'],
+        (string) $dbConfig['user'],
+        (string) $dbConfig['pass'],
+        (string) $dbConfig['name'],
+        (int) $dbConfig['port']
+    );
+    inosakti_init_db_connection($db);
+    $operation = 'add_stock';
+    $status = 'failed';
+    $request = json_encode(['kind' => 'add_stock', 'product_query' => 'ESP32-CAM', 'quantity' => 1, 'enrichment' => 'none'], JSON_THROW_ON_ERROR);
+    $proposal = json_encode([], JSON_THROW_ON_ERROR);
+    $statement = $db->prepare('INSERT INTO inventory_agent_actions (idempotency_key, status, operation, telegram_owner_id, request_payload, proposed_payload) VALUES (?, ?, ?, ?, ?, ?)');
+    $statement->bind_param('ssssss', $key, $status, $operation, $ownerId, $request, $proposal);
+    $statement->execute();
+    $actionId = (int) $db->insert_id;
+    $statement->close();
+    $db->close();
+    return $actionId;
+}
+
 $payload = ['operation' => 'preview', 'idempotency_key' => inventory_api_test_uuid_v4(), 'command' => ['kind' => 'add_stock', 'product_query' => 'ESP32-CAM', 'quantity' => 1, 'enrichment' => 'none']];
 
 $arrayContext = stream_context_create(['http' => ['method' => 'POST', 'header' => $headers, 'content' => json_encode(['preview'], JSON_THROW_ON_ERROR), 'ignore_errors' => true]]);
@@ -75,7 +120,32 @@ if (getenv('INOSAKTI_TEST_ALLOW_INVENTORY_MUTATION') === '1') {
     $actualStock = inventory_api_test_product_stock((int) $approved['product_id']);
 
     assert($approved['status'] === 'applied');
-    assert($repeat['stock_after'] === $approved['stock_after']);
+    assert($repeat === $approved);
     assert($actualStock === $stockBefore + 1);
+
+    $replyTimestamps = inventory_api_test_action_timestamps((int) $approved['action_id']);
+    assert($replyTimestamps['approved_at'] !== null);
+    assert($replyTimestamps['applied_at'] === null);
+
+    $inlinePayload = $payload;
+    $inlinePayload['operation'] = 'apply_inline';
+    $inlinePayload['idempotency_key'] = inventory_api_test_uuid_v4();
+    [$inline] = inventory_api_request($base, $headers, $inlinePayload);
+    $inlineTimestamps = inventory_api_test_action_timestamps((int) $inline['action_id']);
+    assert($inline['status'] === 'applied');
+    assert($inlineTimestamps['approved_at'] !== null);
+    assert($inlineTimestamps['applied_at'] !== null);
+
+    $terminalKey = inventory_api_test_uuid_v4();
+    $terminalActionId = inventory_api_test_create_terminal_action($terminalKey, (string) getenv('INOSAKTI_HERMES_OWNER_TELEGRAM_ID'));
+    $terminalPayload = $payload;
+    $terminalPayload['idempotency_key'] = $terminalKey;
+    [$terminalReplay, $terminalResponse] = inventory_api_request($base, $headers, $terminalPayload);
+    $terminalTimestamps = inventory_api_test_action_timestamps($terminalActionId);
+    assert(str_contains($terminalResponse[0], ' 409 '));
+    assert(($terminalReplay['error'] ?? '') === 'Inventory action cannot be retried after it was failed.');
+    assert($terminalTimestamps['status'] === 'failed');
+    assert((int) $terminalTimestamps['mutation_count'] === 0);
+    assert($terminalTimestamps['approved_at'] === null && $terminalTimestamps['applied_at'] === null);
 }
 echo "Inventory API preview passed.\n";

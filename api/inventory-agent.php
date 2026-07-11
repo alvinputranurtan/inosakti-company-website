@@ -87,7 +87,7 @@ try {
         }
         $result = inventory_preview($db, $command, $ownerId, $idempotencyKey);
     } elseif ($operation === 'approve') {
-        $result = inventory_apply($db, (int) ($request['action_id'] ?? 0), $ownerId);
+        $result = inventory_apply($db, (int) ($request['action_id'] ?? 0), $ownerId, 'reply');
     } else {
         $command = $request['command'] ?? null;
         if (!is_array($command)) {
@@ -97,7 +97,7 @@ try {
         if (($preview['status'] ?? '') !== 'pending') {
             $result = $preview;
         } else {
-            $result = inventory_apply($db, (int) $preview['action_id'], $ownerId);
+            $result = inventory_apply($db, (int) $preview['action_id'], $ownerId, 'inline');
         }
     }
 
