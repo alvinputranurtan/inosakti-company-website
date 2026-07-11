@@ -32,3 +32,9 @@ No live marketplace image was fetched: validation was intentionally limited to l
 - `DB_ROOT_PASS=not-used docker compose run --rm --no-deps --entrypoint php web tests/inventory_agent_domain_test.php` passed, including host allowlist/private-resolution rejection, missing description provenance, oversized dimensions, and unique output-name regression cases.
 - `DB_ROOT_PASS=not-used docker compose run --rm --no-deps --entrypoint php web -m | grep -x gd` printed `gd`.
 - Containerized PHP lint passed for `inc/inventory_image.php`, `inc/inventory_repository.php`, and `tests/inventory_agent_domain_test.php`.
+
+## P2 IPv6 SSRF re-review remediation (2026-07-11)
+
+- Extended IPv6 address screening to reject the documentation prefix `2001:db8::/32` and deprecated site-local prefix `fec0::/10`, while retaining loopback, unique-local, link-local, multicast, and unspecified exclusions.
+- Added domain-test regressions proving both address classes are rejected by host validation before any cURL request is made.
+- Rebuilt the web image; the containerized domain test and PHP lint for the changed image validator and test passed.

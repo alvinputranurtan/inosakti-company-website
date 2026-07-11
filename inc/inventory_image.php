@@ -64,7 +64,10 @@ function inventory_image_is_public_ip(string $ip): bool
     $first = ord($packed[0]);
     $second = ord($packed[1]);
     return $packed !== str_repeat("\x00", 16) && $packed !== str_repeat("\x00", 15) . "\x01"
-        && ($first & 0xfe) !== 0xfc && ($first & 0xff) !== 0xff && ($first !== 0xfe || ($second & 0xc0) !== 0x80);
+        && ($first & 0xfe) !== 0xfc && ($first & 0xff) !== 0xff
+        && !($first === 0x20 && $second === 0x01 && ord($packed[2]) === 0x0d && ord($packed[3]) === 0xb8)
+        && !($first === 0xfe && ($second & 0xc0) === 0xc0)
+        && ($first !== 0xfe || ($second & 0xc0) !== 0x80);
 }
 
 function inventory_image_resolve_host(string $host): array

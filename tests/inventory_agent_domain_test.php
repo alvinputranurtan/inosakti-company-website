@@ -44,6 +44,14 @@ inventory_agent_assert_rejected(
     'Marketplace hosts resolving to private addresses must be rejected.'
 );
 inventory_agent_assert_rejected(
+    fn () => inventory_image_assert_public_host('images.tokopedia.com', static fn (string $host): array => ['2001:db8::1']),
+    'Documentation IPv6 addresses must be rejected before an image request.'
+);
+inventory_agent_assert_rejected(
+    fn () => inventory_image_assert_public_host('images.tokopedia.com', static fn (string $host): array => ['fec0::1']),
+    'Deprecated site-local IPv6 addresses must be rejected before an image request.'
+);
+inventory_agent_assert_rejected(
     fn () => inventory_image_validate_dimensions(10001, 1),
     'Images wider than the safe dimension cap must be rejected.'
 );
