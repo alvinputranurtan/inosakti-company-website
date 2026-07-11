@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/inventory_agent.php';
+require_once __DIR__ . '/inventory_image.php';
 
 function inventory_repository_json(array $value): string
 {
@@ -33,7 +34,138 @@ function inventory_repository_fetch_rows(mysqli_stmt $statement): array
 
 function inventory_repository_product_columns(): string
 {
-    return 'id, sku, slug, name, description, full_description, price, stock, is_active';
+    return 'id, sku, slug, name, description, full_description, image_path, price, stock, is_active';
+}
+
+function inventory_repository_source_url(array $source): string
+{
+    $url = trim((string) ($source['url'] ?? ''));
+    $parts = parse_url($url);
+    if (!is_array($parts) || ($parts['scheme'] ?? '') !== 'https' || empty($parts['host'])) {
+        throw new InvalidArgumentException('Enrichment source URLs must use HTTPS.');
+    }
+    return $url;
+}
+
+function inventory_repository_enrichment_preview(array $product, array $command): array
+{
+    $mode = (string) $command['enrichment'];
+    $data = $command['enrichment_data'] ?? [];
+    if (!is_array($data)) {
+        throw new InvalidArgumentException('Enrichment data must be an object.');
+    }
+
+    $fields = inventory_agent_enrichment_fields($mode);
+    $changes = [];
+    $sources = [];
+    $onlyEmpty = $mode === 'empty';
+    if (in_array('price', $fields, true) && array_key_exists('price_sources', $data)) {
+        if (!is_array($data['price_sources']) || $data['price_sources'] === []) {
+            throw new InvalidArgumentException('Price enrichment requires at least one price source.');
+        }
+        $prices = [];
+        foreach ($data['price_sources'] as $source) {
+            if (!is_array($source)) {
+                throw new InvalidArgumentException('Each price source must be an object.');
+            }
+            $url = inventory_repository_source_url($source);
+            $prices[] = ['price' => $source['price'] ?? null];
+            $sources[] = ['source_type' => 'price', 'source_url' => $url, 'facts' => $source];
+        }
+        $average = inventory_agent_price_from_sources($prices);
+        $salePrice = inventory_agent_sale_price($average);
+        foreach ($sources as &$source) {
+            if ($source['source_type'] === 'price') {
+                $source['facts']['average_eligible_price'] = $average;
+                $source['facts']['sale_price'] = $salePrice;
+            }
+        }
+        unset($source);
+        if (!$onlyEmpty || (float) ($product['price'] ?? 0) <= 0) {
+            $changes['price'] = $salePrice;
+        }
+    }
+    if (in_array('image_path', $fields, true) && array_key_exists('image_source_url', $data)) {
+        $url = inventory_repository_source_url(['url' => $data['image_source_url']]);
+        $sources[] = ['source_type' => 'image', 'source_url' => $url, 'facts' => []];
+        if (!$onlyEmpty || trim((string) ($product['image_path'] ?? '')) === '') {
+            $changes['image_source_url'] = $url;
+        }
+    }
+    if (in_array('full_description', $fields, true) && array_key_exists('description', $data)) {
+        $description = trim((string) $data['description']);
+        if ($description === '') {
+            throw new InvalidArgumentException('Descriptions cannot be empty.');
+        }
+        $descriptionUrl = trim((string) ($data['description_source_url'] ?? ''));
+        if ($descriptionUrl !== '') {
+            $sources[] = ['source_type' => 'description', 'source_url' => inventory_repository_source_url(['url' => $descriptionUrl]), 'facts' => []];
+        }
+        if (!$onlyEmpty || trim((string) ($product['full_description'] ?? '')) === '') {
+            $changes['full_description'] = $description;
+        }
+    }
+
+    return ['changes' => $changes, 'sources' => $sources];
+}
+
+function inventory_repository_insert_enrichment_source(mysqli $db, int $actionId, int $productId, array $source): void
+{
+    $type = (string) $source['source_type'];
+    $url = (string) $source['source_url'];
+    $facts = inventory_repository_json((array) ($source['facts'] ?? []));
+    $statement = $db->prepare('INSERT INTO inventory_enrichment_sources (action_id, product_id, source_type, source_url, facts) VALUES (?, ?, ?, ?, ?)');
+    $statement->bind_param('iisss', $actionId, $productId, $type, $url, $facts);
+    $statement->execute();
+    $statement->close();
+}
+
+function inventory_repository_apply_enrichment(mysqli $db, int $actionId, int $productId, array $product, array $command): array
+{
+    $enrichment = inventory_repository_enrichment_preview($product, $command);
+    $changes = $enrichment['changes'];
+    $imagePath = null;
+    if (isset($changes['image_source_url'])) {
+        $imagePath = inventory_image_download_and_frame((string) $changes['image_source_url'], (string) $product['slug']);
+        $changes['image_path'] = $imagePath;
+        unset($changes['image_source_url']);
+        foreach ($enrichment['sources'] as &$source) {
+            if ($source['source_type'] === 'image') {
+                $source['facts'] = ['processed_image_path' => $imagePath];
+            }
+        }
+        unset($source);
+    }
+
+    $set = [];
+    $types = '';
+    $values = [];
+    foreach (['price', 'image_path', 'full_description'] as $field) {
+        if (!array_key_exists($field, $changes)) {
+            continue;
+        }
+        $set[] = "{$field}=?";
+        $types .= $field === 'price' ? 'd' : 's';
+        $values[] = $field === 'price' ? (float) $changes[$field] : (string) $changes[$field];
+    }
+    if ($set !== []) {
+        $types .= 'i';
+        $values[] = $productId;
+        $statement = $db->prepare('UPDATE products SET ' . implode(', ', $set) . ' WHERE id=?');
+        $parameters = [$types];
+        foreach ($values as &$value) {
+            $parameters[] = &$value;
+        }
+        unset($value);
+        call_user_func_array([$statement, 'bind_param'], $parameters);
+        $statement->execute();
+        $statement->close();
+    }
+    foreach ($enrichment['sources'] as $source) {
+        inventory_repository_insert_enrichment_source($db, $actionId, $productId, $source);
+    }
+
+    return $changes;
 }
 
 function inventory_repository_find_product(mysqli $db, string $query, bool $lock = false): array
@@ -129,6 +261,11 @@ function inventory_preview(mysqli $db, array $command, string $ownerId, string $
                 return ['status' => 'rejected', 'message' => 'No matching product was found.'];
             }
             $proposal = inventory_agent_build_stock_proposal($resolution['product'], $command);
+            if ($command['kind'] === 'enrich_product') {
+                $enrichment = inventory_repository_enrichment_preview($resolution['product'], $command);
+                $proposal['enrichment_changes'] = $enrichment['changes'];
+                $proposal['enrichment_sources'] = $enrichment['sources'];
+            }
         }
 
         $requestPayload = inventory_repository_json($command);
@@ -247,6 +384,8 @@ function inventory_apply(mysqli $db, int $actionId, string $ownerId): array
                 $update->bind_param('ii', $stock, $productId);
                 $update->execute();
                 $update->close();
+            } else {
+                $finalProposal['enrichment_changes'] = inventory_repository_apply_enrichment($db, $actionId, $productId, $product, $command);
             }
         }
 
@@ -260,6 +399,9 @@ function inventory_apply(mysqli $db, int $actionId, string $ownerId): array
             'stock_before' => $finalProposal['stock_before'],
             'stock_after' => $finalProposal['stock_after'],
         ];
+        if (isset($finalProposal['enrichment_changes'])) {
+            $result['enrichment_changes'] = $finalProposal['enrichment_changes'];
+        }
         inventory_repository_mark_applied($db, $actionId, $result);
         $db->commit();
         return $result;

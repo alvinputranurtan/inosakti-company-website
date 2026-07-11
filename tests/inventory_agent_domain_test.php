@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../inc/inventory_agent.php';
+require_once __DIR__ . '/../inc/inventory_image.php';
 
 function inventory_agent_assert(bool $condition, string $message): void
 {
@@ -25,6 +26,14 @@ assert($command['quantity'] === 4);
 assert(inventory_agent_slug('Resistor 10KΩ 0.5 Watt') === 'resistor-10k-0-5-watt');
 assert(str_starts_with(inventory_agent_sku('Resistor 10K', 'ABC123'), 'INV-RESISTOR-10K-'));
 assert(inventory_agent_price_from_sources([['price' => 10000], ['price' => 14000]]) === 12000);
+assert(inventory_agent_enrichment_fields('all') === ['price', 'image_path', 'full_description']);
+assert(inventory_agent_enrichment_fields('price') === ['price']);
+assert(inventory_agent_enrichment_fields('image') === ['image_path']);
+assert(inventory_agent_enrichment_fields('empty') === ['price', 'image_path', 'full_description']);
+inventory_agent_assert_rejected(
+    fn () => inventory_agent_validate_image_metadata('text/plain', 100),
+    'Non-image responses must be rejected.'
+);
 $proposal = inventory_agent_build_stock_proposal(['id' => 7, 'stock' => 8], ['kind' => 'add_stock', 'quantity' => 5, 'enrichment' => 'none']);
 assert($proposal['stock_before'] === 8 && $proposal['stock_after'] === 13);
 

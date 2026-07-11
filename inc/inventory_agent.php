@@ -4,7 +4,7 @@ declare(strict_types=1);
 function inventory_agent_validate_command(array $command): array
 {
     $allowedKinds = ['set_stock', 'add_stock', 'create_product', 'enrich_product'];
-    $allowedEnrichment = ['none', 'price', 'image', 'description', 'all'];
+    $allowedEnrichment = ['none', 'price', 'image', 'all', 'empty'];
 
     $kind = trim((string) ($command['kind'] ?? ''));
     if (!in_array($kind, $allowedKinds, true)) {
@@ -27,6 +27,13 @@ function inventory_agent_validate_command(array $command): array
         'enrichment' => $enrichment,
     ];
 
+    if (array_key_exists('enrichment_data', $command)) {
+        if (!is_array($command['enrichment_data']) || array_is_list($command['enrichment_data'])) {
+            throw new InvalidArgumentException('Enrichment data must be an object.');
+        }
+        $validated['enrichment_data'] = $command['enrichment_data'];
+    }
+
     if ($kind === 'enrich_product') {
         return $validated;
     }
@@ -40,6 +47,26 @@ function inventory_agent_validate_command(array $command): array
 
     $validated['quantity'] = $command['quantity'];
     return $validated;
+}
+
+function inventory_agent_enrichment_fields(string $mode): array
+{
+    return match ($mode) {
+        'none' => [],
+        'price' => ['price'],
+        'image' => ['image_path'],
+        'all', 'empty' => ['price', 'image_path', 'full_description'],
+        default => throw new InvalidArgumentException('Unsupported enrichment mode.'),
+    };
+}
+
+function inventory_agent_sale_price(int $average): int
+{
+    if ($average <= 0) {
+        throw new InvalidArgumentException('Average price must be positive.');
+    }
+
+    return (int) (round(($average * 1.20) / 100) * 100);
 }
 
 function inventory_agent_slug(string $name): string
@@ -125,7 +152,7 @@ function inventory_agent_build_stock_proposal(array $product, array $command): a
     }
 
     $enrichment = trim((string) ($command['enrichment'] ?? 'none'));
-    if (!in_array($enrichment, ['none', 'price', 'image', 'description', 'all'], true)) {
+    if (!in_array($enrichment, ['none', 'price', 'image', 'all', 'empty'], true)) {
         throw new InvalidArgumentException('Unsupported enrichment mode.');
     }
 
