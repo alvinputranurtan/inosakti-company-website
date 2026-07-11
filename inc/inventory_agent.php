@@ -1,0 +1,123 @@
+<?php
+declare(strict_types=1);
+
+function inventory_agent_validate_command(array $command): array
+{
+    $allowedKinds = ['set_stock', 'add_stock', 'create_product', 'enrich_product'];
+    $allowedEnrichment = ['none', 'price', 'image', 'description', 'all'];
+
+    $kind = trim((string) ($command['kind'] ?? ''));
+    if (!in_array($kind, $allowedKinds, true)) {
+        throw new InvalidArgumentException('Unsupported inventory command kind.');
+    }
+
+    $productQuery = trim((string) ($command['product_query'] ?? ''));
+    if ($productQuery === '') {
+        throw new InvalidArgumentException('A product query is required.');
+    }
+
+    $enrichment = trim((string) ($command['enrichment'] ?? 'none'));
+    if (!in_array($enrichment, $allowedEnrichment, true)) {
+        throw new InvalidArgumentException('Unsupported enrichment mode.');
+    }
+
+    $validated = [
+        'kind' => $kind,
+        'product_query' => $productQuery,
+        'enrichment' => $enrichment,
+    ];
+
+    if ($kind === 'enrich_product') {
+        return $validated;
+    }
+
+    if (!array_key_exists('quantity', $command) || !is_int($command['quantity'])) {
+        throw new InvalidArgumentException('An integer quantity is required.');
+    }
+    if ($command['quantity'] < 0) {
+        throw new InvalidArgumentException('Quantity cannot be negative.');
+    }
+
+    $validated['quantity'] = $command['quantity'];
+    return $validated;
+}
+
+function inventory_agent_slug(string $name): string
+{
+    $ascii = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', trim($name));
+    if ($ascii === false) {
+        $ascii = trim($name);
+    }
+    $slug = preg_replace('/[^a-z0-9]+/i', '-', strtolower($ascii));
+    return trim((string) $slug, '-');
+}
+
+function inventory_agent_sku(string $name, string $suffix): string
+{
+    $namePart = strtoupper(inventory_agent_slug($name));
+    $suffixPart = strtoupper((string) preg_replace('/[^A-Z0-9]+/i', '-', trim($suffix)));
+    return 'INV-' . trim($namePart, '-') . '-' . trim($suffixPart, '-');
+}
+
+function inventory_agent_price_from_sources(array $sources): int
+{
+    if ($sources === []) {
+        throw new InvalidArgumentException('At least one price source is required.');
+    }
+
+    $prices = [];
+    foreach ($sources as $source) {
+        if (!is_array($source) || !array_key_exists('price', $source) || !is_int($source['price']) || $source['price'] <= 0) {
+            throw new InvalidArgumentException('Each price source must provide a positive integer price.');
+        }
+        $prices[] = $source['price'];
+    }
+
+    return (int) round(array_sum($prices) / count($prices));
+}
+
+function inventory_agent_build_stock_proposal(array $product, array $command): array
+{
+    $kind = trim((string) ($command['kind'] ?? ''));
+    if (!in_array($kind, ['set_stock', 'add_stock', 'create_product', 'enrich_product'], true)) {
+        throw new InvalidArgumentException('Unsupported inventory command kind.');
+    }
+
+    $enrichment = trim((string) ($command['enrichment'] ?? 'none'));
+    if (!in_array($enrichment, ['none', 'price', 'image', 'description', 'all'], true)) {
+        throw new InvalidArgumentException('Unsupported enrichment mode.');
+    }
+
+    $stockBefore = $kind === 'create_product' ? null : (int) ($product['stock'] ?? 0);
+    if ($kind === 'enrich_product') {
+        $stockAfter = $stockBefore;
+        $quantity = null;
+    } else {
+        if (!array_key_exists('quantity', $command) || !is_int($command['quantity'])) {
+            throw new InvalidArgumentException('An integer quantity is required.');
+        }
+        $quantity = $command['quantity'];
+        $stockAfter = match ($kind) {
+            'set_stock', 'create_product' => $quantity,
+            'add_stock' => (int) $stockBefore + $quantity,
+        };
+    }
+
+    if ($stockAfter < 0) {
+        throw new InvalidArgumentException('Stock cannot become negative.');
+    }
+
+    return [
+        'product_id' => isset($product['id']) ? (int) $product['id'] : null,
+        'mutation_type' => match ($kind) {
+            'set_stock' => 'set',
+            'add_stock' => 'add',
+            'create_product' => 'create',
+            'enrich_product' => null,
+        },
+        'quantity' => $quantity,
+        'stock_before' => $stockBefore,
+        'stock_after' => $stockAfter,
+        'enrichment' => $enrichment,
+    ];
+}
