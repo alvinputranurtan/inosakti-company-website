@@ -59,4 +59,7 @@ inventory_agent_assert($createProposal['mutation_type'] === 'create', 'Create pr
 $draft = inventory_agent_new_product_fields('Resistor 10K', 100, 'XYZ123');
 assert($draft['stock'] === 100 && $draft['price'] === 0.0 && $draft['is_active'] === 0);
 assert($draft['description'] === '' && $draft['full_description'] === '');
+$longNameDraft = inventory_agent_new_product_fields(str_repeat('Precision Resistor ', 10), 1, '12345678-1234-1234-1234-123456789abc');
+inventory_agent_assert(strlen($longNameDraft['sku']) <= 100, 'Generated SKUs must fit products.sku VARCHAR(100).');
+inventory_agent_assert(str_ends_with($longNameDraft['sku'], '12345678-1234-1234-1234-123456789ABC'), 'Generated SKUs must retain the collision-resistant suffix.');
 echo "Inventory agent domain validation passed.\n";

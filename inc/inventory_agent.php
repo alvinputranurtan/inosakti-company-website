@@ -56,7 +56,15 @@ function inventory_agent_sku(string $name, string $suffix): string
 {
     $namePart = strtoupper(inventory_agent_slug($name));
     $suffixPart = strtoupper((string) preg_replace('/[^A-Z0-9]+/i', '-', trim($suffix)));
-    return 'INV-' . trim($namePart, '-') . '-' . trim($suffixPart, '-');
+    $suffixPart = trim($suffixPart, '-');
+    if (strlen($suffixPart) > 36) {
+        $suffixPart = strtoupper(substr(hash('sha256', $suffixPart), 0, 36));
+    }
+
+    $maxNameLength = 100 - strlen('INV--') - strlen($suffixPart);
+    $namePart = substr(trim($namePart, '-'), 0, max(0, $maxNameLength));
+
+    return 'INV-' . $namePart . '-' . $suffixPart;
 }
 
 function inventory_agent_new_product_fields(string $name, int $stock, string $suffix): array
