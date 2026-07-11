@@ -16,6 +16,15 @@ function inventory_api_error(int $status, string $message): never
     inventory_api_respond($status, ['error' => $message]);
 }
 
+function inventory_api_idempotency_key(array $request): string
+{
+    $key = trim((string) ($request['idempotency_key'] ?? ''));
+    if (!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i', $key)) {
+        throw new InvalidArgumentException('idempotency_key must be UUID v4');
+    }
+    return $key;
+}
+
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     inventory_api_error(405, 'Only POST requests are supported.');
 }
@@ -54,6 +63,14 @@ if (!in_array($operation, ['preview', 'approve', 'apply_inline'], true)) {
 }
 
 try {
+    $idempotencyKey = in_array($operation, ['preview', 'apply_inline'], true)
+        ? inventory_api_idempotency_key($request)
+        : null;
+} catch (InvalidArgumentException $exception) {
+    inventory_api_error(400, $exception->getMessage());
+}
+
+try {
     $db = new mysqli(
         (string) $dbConfig['host'],
         (string) $dbConfig['user'],
@@ -68,7 +85,7 @@ try {
         if (!is_array($command)) {
             throw new InvalidArgumentException('A command object is required.');
         }
-        $result = inventory_preview($db, $command, $ownerId, trim((string) ($request['idempotency_key'] ?? '')));
+        $result = inventory_preview($db, $command, $ownerId, $idempotencyKey);
     } elseif ($operation === 'approve') {
         $result = inventory_apply($db, (int) ($request['action_id'] ?? 0), $ownerId);
     } else {
@@ -76,7 +93,7 @@ try {
         if (!is_array($command)) {
             throw new InvalidArgumentException('A command object is required.');
         }
-        $preview = inventory_preview($db, $command, $ownerId, trim((string) ($request['idempotency_key'] ?? '')));
+        $preview = inventory_preview($db, $command, $ownerId, $idempotencyKey);
         if (($preview['status'] ?? '') !== 'pending') {
             $result = $preview;
         } else {

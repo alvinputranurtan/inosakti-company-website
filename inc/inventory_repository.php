@@ -258,8 +258,12 @@ function inventory_repository_find_action_by_key(mysqli $db, string $key): ?arra
 function inventory_preview(mysqli $db, array $command, string $ownerId, string $key): array
 {
     $command = inventory_agent_validate_command($command);
-    if (trim($ownerId) === '' || trim($key) === '') {
+    $key = trim($key);
+    if (trim($ownerId) === '' || $key === '') {
         throw new InvalidArgumentException('Owner and idempotency key are required.');
+    }
+    if (!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i', $key)) {
+        throw new InvalidArgumentException('idempotency_key must be UUID v4');
     }
 
     $db->begin_transaction();
@@ -269,11 +273,15 @@ function inventory_preview(mysqli $db, array $command, string $ownerId, string $
             if (!hash_equals((string) $existing['telegram_owner_id'], $ownerId)) {
                 throw new RuntimeException('Idempotency key belongs to a different owner.');
             }
-            $payload = (string) $existing['status'] === 'applied'
+            $status = (string) $existing['status'];
+            if (in_array($status, ['failed', 'rejected'], true)) {
+                throw new RuntimeException('Inventory action cannot be retried after it was ' . $status . '.');
+            }
+            $payload = $status === 'applied'
                 ? inventory_repository_decode($existing['result_payload'])
                 : inventory_repository_decode($existing['proposed_payload']);
             $db->commit();
-            return ['status' => (string) $existing['status'], 'action_id' => (int) $existing['id']] + $payload;
+            return ['status' => $status, 'action_id' => (int) $existing['id']] + $payload;
         }
 
         if ($command['kind'] === 'create_product') {
