@@ -73,13 +73,24 @@ function inventory_agent_new_product_fields(string $name, int $stock, string $su
     if ($name === '') {
         throw new InvalidArgumentException('A product name is required.');
     }
+    if (strlen($name) > 255) {
+        throw new InvalidArgumentException('Product names cannot exceed 255 characters.');
+    }
     if ($stock < 0) {
         throw new InvalidArgumentException('Stock cannot be negative.');
     }
 
+    $slug = inventory_agent_slug($name);
+    if ($slug === '') {
+        throw new InvalidArgumentException('Product names must produce a valid slug.');
+    }
+    if (strlen($slug) > 191) {
+        throw new InvalidArgumentException('Product slugs cannot exceed 191 characters.');
+    }
+
     return [
         'sku' => inventory_agent_sku($name, $suffix),
-        'slug' => inventory_agent_slug($name),
+        'slug' => $slug,
         'name' => $name,
         'description' => '',
         'full_description' => '',

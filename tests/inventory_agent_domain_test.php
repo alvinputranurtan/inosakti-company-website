@@ -62,4 +62,12 @@ assert($draft['description'] === '' && $draft['full_description'] === '');
 $longNameDraft = inventory_agent_new_product_fields(str_repeat('Precision Resistor ', 10), 1, '12345678-1234-1234-1234-123456789abc');
 inventory_agent_assert(strlen($longNameDraft['sku']) <= 100, 'Generated SKUs must fit products.sku VARCHAR(100).');
 inventory_agent_assert(str_ends_with($longNameDraft['sku'], '12345678-1234-1234-1234-123456789ABC'), 'Generated SKUs must retain the collision-resistant suffix.');
+inventory_agent_assert_rejected(
+    fn () => inventory_agent_new_product_fields(str_repeat('A', 256), 1, 'ABC123'),
+    'Product names exceeding products.name VARCHAR(255) must be rejected.'
+);
+inventory_agent_assert_rejected(
+    fn () => inventory_agent_new_product_fields(str_repeat('a', 192), 1, 'ABC123'),
+    'Product names whose generated slug exceeds products.slug VARCHAR(191) must be rejected.'
+);
 echo "Inventory agent domain validation passed.\n";
