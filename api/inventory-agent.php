@@ -40,10 +40,11 @@ if ($expectedOwnerId === '' || !hash_equals($expectedOwnerId, $ownerId)) {
 }
 
 try {
-    $request = json_decode((string) file_get_contents('php://input'), true, 512, JSON_THROW_ON_ERROR);
-    if (!is_array($request)) {
+    $request = json_decode((string) file_get_contents('php://input'), false, 512, JSON_THROW_ON_ERROR);
+    if (!is_object($request)) {
         throw new InvalidArgumentException('Request body must be a JSON object.');
     }
+    $request = (array) $request;
 } catch (JsonException|InvalidArgumentException $exception) {
     inventory_api_error(400, $exception->getMessage());
 }
