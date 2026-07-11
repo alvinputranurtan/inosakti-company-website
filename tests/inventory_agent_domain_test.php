@@ -56,4 +56,7 @@ inventory_agent_assert_rejected(
 );
 $createProposal = inventory_agent_build_stock_proposal([], ['kind' => 'create_product', 'quantity' => 3, 'enrichment' => 'none']);
 inventory_agent_assert($createProposal['mutation_type'] === 'create', 'Create proposals must use the create mutation type.');
+$draft = inventory_agent_new_product_fields('Resistor 10K', 100, 'XYZ123');
+assert($draft['stock'] === 100 && $draft['price'] === 0.0 && $draft['is_active'] === 0);
+assert($draft['description'] === '' && $draft['full_description'] === '');
 echo "Inventory agent domain validation passed.\n";

@@ -59,6 +59,28 @@ function inventory_agent_sku(string $name, string $suffix): string
     return 'INV-' . trim($namePart, '-') . '-' . trim($suffixPart, '-');
 }
 
+function inventory_agent_new_product_fields(string $name, int $stock, string $suffix): array
+{
+    $name = trim($name);
+    if ($name === '') {
+        throw new InvalidArgumentException('A product name is required.');
+    }
+    if ($stock < 0) {
+        throw new InvalidArgumentException('Stock cannot be negative.');
+    }
+
+    return [
+        'sku' => inventory_agent_sku($name, $suffix),
+        'slug' => inventory_agent_slug($name),
+        'name' => $name,
+        'description' => '',
+        'full_description' => '',
+        'price' => 0.0,
+        'stock' => $stock,
+        'is_active' => 0,
+    ];
+}
+
 function inventory_agent_price_from_sources(array $sources): int
 {
     if ($sources === []) {
