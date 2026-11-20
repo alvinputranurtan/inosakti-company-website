@@ -1,0 +1,7 @@
+[Unit]
+Description=Expire unpaid InoSakti QRIS orders
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker exec -w /var/www/html inosakti-cloud-web php scripts/expire_pending_orders.php

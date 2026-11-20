@@ -7,6 +7,12 @@ $hasCourseCategories = admin_table_exists('course_categories');
 $hasInstructors = admin_table_exists('instructors');
 $hasEnrollments = admin_table_exists('enrollments');
 $hasCourseLevelGroupLabel = admin_table_has_column('courses', 'level_group_label');
+$courseFilters = courses_filters($_GET);
+$courseFilterSql = courses_filter_sql($courseFilters,['translations'=>$hasTranslations,'categories'=>$hasCourseCategories,'groups'=>$hasCourseLevelGroupLabel]);
+$courseCategories=[];$courseGroups=[];
+if($hasCourseCategories){$res=admin_db()->query("SELECT id,name FROM course_categories ORDER BY name");if($res)$courseCategories=$res->fetch_all(MYSQLI_ASSOC);}
+if($hasCourseLevelGroupLabel){$res=admin_db()->query("SELECT DISTINCT level_group_label FROM courses WHERE level_group_label IS NOT NULL AND level_group_label<>'' ORDER BY level_group_label");if($res)$courseGroups=array_column($res->fetch_all(MYSQLI_ASSOC),'level_group_label');}
+$structureSelect="(SELECT COUNT(*) FROM course_modules cm WHERE cm.course_id=c.id) AS chapter_count,(SELECT COUNT(*) FROM course_lessons cl JOIN course_modules cm2 ON cm2.id=cl.module_id WHERE cm2.course_id=c.id) AS lesson_count,(SELECT COUNT(*) FROM course_lessons cl JOIN course_modules cm3 ON cm3.id=cl.module_id WHERE cm3.course_id=c.id AND (COALESCE(cl.content_url,'')<>'' OR COALESCE(cl.content_body,'')<>'')) AS material_count,(SELECT COUNT(*) FROM course_lessons cl JOIN course_modules cm4 ON cm4.id=cl.module_id WHERE cm4.course_id=c.id AND cl.lesson_type IN ('quiz','exam','essay')) AS evaluation_count";
 
 if ($hasTranslations) {
     $sql = "SELECT c.id, c.status, c.price, c.published_at, c.created_at,
@@ -14,7 +20,7 @@ if ($hasTranslations) {
                    COALESCE(ct.slug, '') AS slug,
                    " . ($hasCourseCategories ? "COALESCE(cc.name, '-')" : "'-'") . " AS category_name,
                    " . ($hasInstructors ? "COALESCE(i.display_name, '-')" : "'-'") . " AS author_name,
-                   " . ($hasEnrollments ? "COALESCE(ec.student_count, 0)" : "0") . " AS student_count
+                   " . ($hasEnrollments ? "COALESCE(ec.student_count, 0)" : "0") . " AS student_count,$structureSelect
             FROM courses c
             LEFT JOIN course_translations ct
               ON ct.course_id = c.id
@@ -27,16 +33,16 @@ if ($hasTranslations) {
                 WHERE status = 'active'
                 GROUP BY course_id
             ) ec ON ec.course_id = c.id" : "") . "
-            WHERE c.deleted_at IS NULL
+            WHERE {$courseFilterSql['where']}
             ORDER BY c.created_at DESC
-            LIMIT 100";
+            ";
 } else {
     $sql = "SELECT c.id, c.status, c.price, c.published_at, c.created_at,
                    CONCAT('Course #', c.id) AS title,
                    '' AS slug,
                    " . ($hasCourseCategories ? "COALESCE(cc.name, '-')" : "'-'") . " AS category_name,
                    " . ($hasInstructors ? "COALESCE(i.display_name, '-')" : "'-'") . " AS author_name,
-                   " . ($hasEnrollments ? "COALESCE(ec.student_count, 0)" : "0") . " AS student_count
+                   " . ($hasEnrollments ? "COALESCE(ec.student_count, 0)" : "0") . " AS student_count,$structureSelect
             FROM courses c
             " . ($hasCourseCategories ? "LEFT JOIN course_categories cc ON cc.id = c.category_id" : "") . "
             " . ($hasInstructors ? "LEFT JOIN instructors i ON i.id = c.instructor_id" : "") . "
@@ -46,15 +52,15 @@ if ($hasTranslations) {
                 WHERE status = 'active'
                 GROUP BY course_id
             ) ec ON ec.course_id = c.id" : "") . "
-            WHERE c.deleted_at IS NULL
+            WHERE {$courseFilterSql['where']}
             ORDER BY c.created_at DESC
-            LIMIT 100";
+            ";
 }
 
-$result = admin_db()->query($sql);
-if ($result) {
-    $rows = $result->fetch_all(MYSQLI_ASSOC);
+$stmt=admin_db()->prepare($sql);
+if($stmt){if($courseFilterSql['types']!=='')$stmt->bind_param($courseFilterSql['types'],...$courseFilterSql['params']);$stmt->execute();$rows=$stmt->get_result()->fetch_all(MYSQLI_ASSOC);$stmt->close();
 }
+foreach($rows as &$courseRow)$courseRow['completeness']=courses_completeness($courseRow);unset($courseRow);
 
 $selectedCourseId = (int) ($_GET['course_id'] ?? 0);
 $mode = (string) ($_GET['mode'] ?? '');
@@ -289,3 +295,16 @@ if (!$editSections) {
         ['value' => 'certificate', 'label' => 'Certificate'],
     ];
 }
+$editorStepKey=(string)($_GET['step']??'');
+if($editorStepKey===''){
+    if(str_starts_with($selectedEditSection,'chapter:'))$editorStepKey='structure';
+    elseif(str_starts_with($selectedEditSection,'module:')){
+        $type=(string)($selectedModuleLesson['lesson_type']??'');
+        $editorStepKey=in_array($type,['quiz','test','exam','essay'],true)?'evaluation':'media';
+    } elseif(in_array($selectedEditSection,['summary','certificate'],true))$editorStepKey='publish';
+    else $editorStepKey='basic';
+}
+$editorStep=courses_ui_step($editorStepKey,$selectedCourseId);
+$editorTargets=['basic'=>'metadata','structure'=>$moduleRows?'chapter:'.(int)$moduleRows[0]['id']:'metadata','media'=>!empty($lessonRows)?'module:'.(int)$lessonRows[0]['id']:'metadata','evaluation'=>'summary','publish'=>'summary'];
+$materialCount=0;$evaluationCount=0;foreach(($lessonRows??[]) as $lesson){if(trim((string)($lesson['content_url']??''))!==''||trim((string)($lesson['content_body']??''))!=='')$materialCount++;if(in_array((string)($lesson['lesson_type']??''),['quiz','test','exam','essay'],true))$evaluationCount++;}
+$editorCompleteness=courses_completeness(['title'=>(string)($editingCourse['title']??''),'slug'=>(string)($editingCourse['slug']??''),'chapter_count'=>count($moduleRows),'lesson_count'=>count($lessonRows??[]),'material_count'=>$materialCount,'evaluation_count'=>$evaluationCount,'status'=>(string)($editingCourse['status']??'draft')]);

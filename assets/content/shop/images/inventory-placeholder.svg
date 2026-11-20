@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" role="img" aria-labelledby="title desc">
+  <title id="title">Placeholder komponen elektronik</title>
+  <desc id="desc">Ilustrasi sementara untuk produk yang belum memiliki foto.</desc>
+  <rect width="800" height="600" fill="#e2e8f0"/>
+  <rect x="112" y="96" width="576" height="408" rx="28" fill="#0f172a"/>
+  <path d="M252 259h296v82H252zM312 216v43m88-43v43m88-43v43M312 341v43m88-43v43m88-43v43M209 281h43m296 0h43M209 319h43m296 0h43" fill="none" stroke="#38bdf8" stroke-width="16" stroke-linecap="round"/>
+  <circle cx="312" cy="300" r="14" fill="#fbbf24"/><circle cx="400" cy="300" r="14" fill="#fbbf24"/><circle cx="488" cy="300" r="14" fill="#fbbf24"/>
+  <text x="400" y="552" text-anchor="middle" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#334155">FOTO PRODUK SEMENTARA</text>
+</svg>

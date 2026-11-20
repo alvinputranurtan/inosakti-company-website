@@ -20,7 +20,7 @@ include __DIR__.'/../../../inc/header.php';
   <div class="grid lg:grid-cols-[1fr_280px] gap-6">
     <section class="bg-white border border-slate-200 rounded-2xl overflow-hidden">
       <div class="p-6 border-b border-slate-100">
-        <div class="text-xs uppercase tracking-widest text-accent font-bold mb-2">Essay <?php echo $activeIndex; ?> of <?php echo max(1, count($questions)); ?></div>
+        <div class="text-xs uppercase tracking-widest text-accent font-bold mb-2">Esai <?php echo $activeIndex; ?> dari <?php echo max(1, count($questions)); ?></div>
         <h1 class="text-xl font-bold"><?php echo htmlspecialchars((string) ($activeQuestion['question_text'] ?? 'Essay belum tersedia.')); ?></h1>
       </div>
       <div class="p-6">
@@ -28,14 +28,14 @@ include __DIR__.'/../../../inc/header.php';
       </div>
       <div class="px-6 pb-6 flex justify-between">
         <?php if ($activeIndex > 1): ?>
-          <a href="<?php echo $basePath; ?>/pages/learning/course/essay?slug=<?php echo urlencode((string) ($course['slug'] ?? 'basic-iot-esp32')); ?>&q=<?php echo $activeIndex - 1; ?>" class="px-6 py-3 border border-slate-200 rounded-xl font-semibold">Previous</a>
+          <a href="<?php echo $basePath; ?>/pages/learning/course/essay?slug=<?php echo urlencode((string) ($course['slug'] ?? 'basic-iot-esp32')); ?>&q=<?php echo $activeIndex - 1; ?>" class="px-6 py-3 border border-slate-200 rounded-xl font-semibold">Sebelumnya</a>
         <?php else: ?>
           <span></span>
         <?php endif; ?>
         <?php if ($activeIndex < count($questions)): ?>
-          <a href="<?php echo $basePath; ?>/pages/learning/course/essay?slug=<?php echo urlencode((string) ($course['slug'] ?? 'basic-iot-esp32')); ?>&q=<?php echo $activeIndex + 1; ?>" class="px-6 py-3 bg-blue-800 text-white rounded-xl font-semibold">Save & Next</a>
+          <a href="<?php echo $basePath; ?>/pages/learning/course/essay?slug=<?php echo urlencode((string) ($course['slug'] ?? 'basic-iot-esp32')); ?>&q=<?php echo $activeIndex + 1; ?>" class="px-6 py-3 bg-blue-800 text-white rounded-xl font-semibold">Simpan dan lanjut</a>
         <?php else: ?>
-          <a href="<?php echo $basePath; ?>/pages/learning/course/certificate?slug=<?php echo urlencode((string) ($course['slug'] ?? 'basic-iot-esp32')); ?>" class="px-6 py-3 bg-blue-800 text-white rounded-xl font-semibold">Submit Final Answer</a>
+          <a href="<?php echo $basePath; ?>/pages/learning/course/certificate?slug=<?php echo urlencode((string) ($course['slug'] ?? 'basic-iot-esp32')); ?>" class="px-6 py-3 bg-blue-800 text-white rounded-xl font-semibold">Kirim jawaban akhir</a>
         <?php endif; ?>
       </div>
     </section>

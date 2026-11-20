@@ -20,7 +20,7 @@ include __DIR__.'/inc/header.php';
 <a class="px-8 py-4 bg-primary text-white rounded-lg font-bold hover:bg-blue-800 transition-colors" href="<?php echo $basePath; ?>/pages/company/about">
                         Kenali lebih lanjut →
                     </a>
-<a class="px-8 py-4 bg-white text-slate-900 rounded-lg font-bold hover:bg-slate-50 transition-colors shadow-lg" href="https://wa.me/+62882007085761">
+<a class="px-8 py-4 bg-white text-slate-900 rounded-lg font-bold hover:bg-slate-50 transition-colors shadow-lg" href="https://wa.me/6285947146899">
                         Konsultasi Sekarang
                     </a>
 </div>
@@ -93,7 +93,7 @@ include __DIR__.'/inc/header.php';
 </div>
 </div>
 <div class="text-center">
-<a class="inline-block px-12 py-4 bg-primary text-white rounded-lg font-bold text-xl hover:bg-blue-800 transition-all" href="https://wa.me/+62882007085761">Konsultasi Sekarang</a>
+<a class="inline-block px-12 py-4 bg-primary text-white rounded-lg font-bold text-xl hover:bg-blue-800 transition-all" href="https://wa.me/6285947146899">Konsultasi Sekarang</a>
 </div>
 </div>
 </section>
@@ -116,16 +116,42 @@ include __DIR__.'/inc/header.php';
 </div>
 <div class="text-center">
 <h3 class="text-2xl font-bold mb-6">Electronic Components &amp; Technology Supply</h3>
-<div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-6 mb-8">
-<div class="product-thumb"><img alt="C1" class="w-full h-full object-cover" src="<?php echo $basePath; ?>/assets/img/electronic_1.png"/></div>
-<div class="product-thumb"><img alt="C2" class="w-full h-full object-cover" src="<?php echo $basePath; ?>/assets/img/electronic_2.png"/></div>
-<div class="product-thumb"><img alt="C3" class="w-full h-full object-cover" src="<?php echo $basePath; ?>/assets/img/electronic_3.png"/></div>
-<div class="product-thumb"><img alt="C4" class="w-full h-full object-cover" src="<?php echo $basePath; ?>/assets/img/electronic_4.png"/></div>
-<div class="product-thumb"><img alt="C5" class="w-full h-full object-cover" src="<?php echo $basePath; ?>/assets/img/electronic_5.png"/></div>
-<div class="product-thumb"><img alt="C6" class="w-full h-full object-cover" src="<?php echo $basePath; ?>/assets/img/electronic_6.png"/></div>
+<?php
+$electronicsShowcase = [
+    ['name' => 'Arduino Nano', 'image' => 'Arduino-Nano-1.png'],
+    ['name' => 'STM32 Blue Pill', 'image' => 'STM32-Blue-Pill-1.png'],
+    ['name' => 'Raspberry Pi 4', 'image' => 'Raspberrry-PI-4-1.png'],
+    ['name' => 'Sensor pH Air', 'image' => 'Sensor-PH-Air-1.png'],
+    ['name' => 'Sensor Suhu DS18B20', 'image' => 'DS18B20-1.png'],
+    ['name' => 'PCB Matrix 9 x 12 cm', 'image' => 'PCB-Matrix-9x12cm-1.png'],
+    ['name' => 'RGB LED', 'image' => 'RGB-LED-1.png'],
+    ['name' => 'SanDisk Ultra 32GB', 'image' => 'SanDisk-Ultra-32GB-1.png'],
+    ['name' => 'Adaptor Taffware 12VDC', 'image' => 'Taffware-12VDC-Adaptor-1.png'],
+    ['name' => 'Steker Broco Arde', 'image' => 'Steker-Broco-Arde-1.png'],
+    ['name' => 'Duradus Jumbo', 'image' => 'Duradus-Jumbo-1.png'],
+    ['name' => 'Duradus Mini', 'image' => 'Duradus-Mini-1.png'],
+];
+?>
+<div class="electronics-carousel mb-8" role="region" aria-label="Showcase produk komponen elektronik">
+<div class="electronics-carousel-track">
+<?php foreach ([false, true] as $duplicate): ?>
+<div class="electronics-carousel-group"<?= $duplicate ? ' aria-hidden="true"' : '' ?>>
+<?php foreach ($electronicsShowcase as $product): ?>
+<div class="electronics-carousel-item">
+<img
+alt="<?= $duplicate ? '' : htmlspecialchars($product['name']) ?>"
+decoding="async"
+loading="lazy"
+src="<?php echo $basePath; ?>/assets/img/product-image/electronics/<?= rawurlencode($product['image']) ?>"
+/>
+</div>
+<?php endforeach; ?>
+</div>
+<?php endforeach; ?>
+</div>
 </div>
 <p class="text-slate-500 text-sm mb-4">Penyediaan komponen dan perangkat elektronik berkualitas untuk kebutuhan pengembangan dan integrasi sistem.</p>
-<a class="text-primary font-bold" href="<?php echo $basePath; ?>/pages/products/shop?category=electronic">Lihat lebih lanjut →</a>
+<a class="text-primary font-bold" href="<?php echo $basePath; ?>/pages/products/shop?category=components">Lihat lebih lanjut →</a>
 </div>
 <div class="text-center pt-8">
 <a href="<?php echo $basePath; ?>/pages/products/shop?category=all" class="px-10 py-4 bg-primary text-white rounded-lg font-bold hover:bg-blue-800 transition-all inline-block">Belanja Sekarang</a>
@@ -177,19 +203,19 @@ include __DIR__.'/inc/header.php';
 <div class="bg-white dark:bg-slate-800 p-10 rounded-2xl border border-slate-100 dark:border-slate-700 text-center hover:shadow-lg transition-all">
 <img alt="Shopee" class="h-16 mx-auto mb-6" src="<?php echo $basePath; ?>/assets/img/ecommerce_shopee.png"/>
 <h4 class="text-2xl font-bold mb-4">Shopee</h4>
-<a class="text-primary font-bold text-sm" href="https://shopee.co.id/plantara.indonesia">Lihat lebih lanjut →</a>
+<a class="text-primary font-bold text-sm" href="https://shopee.co.id/inosakti" target="_blank" rel="noopener">Lihat lebih lanjut →</a>
 </div>
 <div class="bg-white dark:bg-slate-800 p-10 rounded-2xl border border-slate-100 dark:border-slate-700 text-center hover:shadow-lg transition-all">
 <img alt="Tokopedia" class="h-16 mx-auto mb-6" src="<?php echo $basePath; ?>/assets/img/ecommerce_tokopedia.png"/>
 <h4 class="text-2xl font-bold mb-4">Tokopedia</h4>
-<a class="text-primary font-bold text-sm" href="#">Lihat lebih lanjut →</a>
+<a class="text-primary font-bold text-sm" href="https://www.tokopedia.com/inosakti-engineering" target="_blank" rel="noopener">Lihat lebih lanjut →</a>
 </div>
 <div class="bg-white dark:bg-slate-800 p-10 rounded-2xl border border-slate-100 dark:border-slate-700 text-center hover:shadow-lg transition-all">
 <div class="w-16 h-16 bg-slate-100 dark:bg-slate-700 rounded-full flex items-center justify-center mx-auto mb-6">
 <span class="material-symbols-outlined text-4xl text-slate-900 dark:text-white">shopping_cart</span>
 </div>
 <h4 class="text-2xl font-bold mb-4">Web Shopping</h4>
-<a class="text-primary font-bold text-sm" href="#">Lihat lebih lanjut →</a>
+<a class="text-primary font-bold text-sm" href="https://www.instagram.com/inosaktitech" target="_blank" rel="noopener">Lihat lebih lanjut →</a>
 </div>
 </div>
 </div>
@@ -203,7 +229,7 @@ include __DIR__.'/inc/header.php';
     <img src="<?php echo $basePath; ?>/assets/img/sosial_instagram.png" alt="Instagram" class="w-full h-full object-contain" />
 </div>
 <h4 class="text-2xl font-bold mb-4">Instagram</h4>
-<a class="text-primary font-bold text-sm" href="#">Lihat lebih lanjut →</a>
+<a class="text-primary font-bold text-sm" href="https://web.facebook.com/profile.php?id=61582755778322" target="_blank" rel="noopener">Lihat lebih lanjut →</a>
 </div>
 <div class="bg-[#f8fafc] dark:bg-slate-800 p-10 rounded-2xl border border-slate-100 dark:border-slate-700 text-center hover:shadow-lg transition-all">
 <div class="w-20 h-20 mx-auto mb-6">

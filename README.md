@@ -89,6 +89,110 @@ Environment file lookup order in `inc/config.php`:
 3. Set `.env` permission to `600` or `640`.
 4. Keep `.htaccess` active to preserve rewrite/security rules.
 
+## Tailnet Access
+
+The Docker web port stays bound to `127.0.0.1` so it is not exposed directly to the LAN. Publish it securely to authenticated tailnet devices with Tailscale Serve:
+
+```bash
+tailscale serve --bg --https=10000 http://127.0.0.1:3088
+```
+
+The site is then available at `https://<tailscale-hostname>:10000/`. Existing Tailscale Serve listeners on other ports remain unchanged.
+
+## Product Pricing Recommendations
+
+Apply `database/031_product_purchase_shopee_pricing.sql` before using the pricing fields in `admin/products`.
+
+The admin product form uses these recommendations:
+
+```text
+web price    = round up to Rp250 (purchase price × 1.20)
+Shopee price = round up to Rp250 (web price ÷ (1 − safe Shopee fee))
+```
+
+The safe Shopee fee defaults to 8% and can be changed globally from product management. Web and Shopee prices remain editable; values below their recommendations show warnings. Existing `products.price` remains the public storefront price, while purchase and Shopee prices stay internal.
+
+## Unpaid Order Expiry Worker
+
+Pending QRIS orders expire after 30 minutes. Install the user-level timer (no root required) with:
+
+```bash
+mkdir -p ~/.config/systemd/user
+cp docker/systemd/inosakti-order-expiry.* ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now inosakti-order-expiry.timer
+```
+
+Check its state and latest execution with:
+
+```bash
+systemctl --user status inosakti-order-expiry.timer
+journalctl --user -u inosakti-order-expiry.service -n 20 --no-pager
+```
+
+On hosts where the timer is installed system-wide, use the same commands without
+`--user`.
+
+## Admin Panel Phase 1 UI
+
+The Phase 1 admin surfaces share a server-rendered UI layer in `admin/inc/ui.php`
+and the responsive shell in `admin/inc/layout.php`. Dashboard, products, orders,
+blog posts, and users use the InoSakti logo palette (navy, electric blue, cyan,
+and neutral silver), Indonesian status labels, responsive cards/tables, visible
+filters, accessible focus states, and confirmation prompts for destructive
+actions.
+
+When extending the admin panel:
+
+- use `admin_ui_page_header()` for page identity and the primary action;
+- use the shared `admin-card`, `admin-field`, and `admin-button-*` classes;
+- normalize URL filters in a small testable helper and bind all values through
+  prepared statements;
+- provide a mobile layout without horizontal page overflow;
+- add `data-confirm` to destructive forms while keeping the server-side guard;
+- keep business rules in PHP; JavaScript only improves interaction and display.
+
+The storefront cart shortcut is intentionally rendered only on the shop route.
+Product uploads are merged into the selected gallery during the same save, so a
+new image does not require a second repository-selection action.
+
+## Account and LMS Phase 2 UI
+
+Phase 2 extends the same InoSakti visual system to `login.php`, `portal.php`,
+course administration, media repositories, publication readiness, and learner
+course pages. The account flow remains backed by the existing server-side
+password, OTP, rate-limit, and role rules; JavaScript only improves staged form
+visibility, focus, cooldown feedback, and submission state.
+
+Course administration conventions:
+
+- filters use `admin/inc/courses/filters.php` and prepared parameters;
+- the five editor steps are defined by `admin/inc/courses/ui.php`;
+- completeness/publication readiness uses one shared calculation;
+- video and presentation repository filenames pass through
+  `admin/inc/courses/media.php`;
+- “use media” attaches a reference, while “delete physical file” is explicitly
+  destructive and requires confirmation;
+- course mutations remain in `admin/inc/courses/partials/actions/` and retain
+  CSRF, ownership, and role checks;
+- learner status/progress language comes from `inc/learning_ui.php`.
+
+Legacy LMS asset paths beginning with `/inosakti.com/assets/` are normalized at
+render time by `learning_asset_url()`. Existing database paths therefore do not
+need a destructive rewrite.
+
+Run the Phase 2 domain checks inside the web container:
+
+```bash
+for test in account_ui_domain_test auth_flow_ui_test otp_security_regression_test \
+  portal_dashboard_domain_test course_ui_domain_test course_filters_test \
+  course_completeness_test course_editor_step_test course_structure_actions_test \
+  course_media_domain_test learning_ui_domain_test course_publication_readiness_test
+do
+  docker exec -w /var/www/html inosakti-cloud-web php "tests/${test}.php"
+done
+```
+
 ## Security Notes
 
 - Never upload `.env` to public repositories.

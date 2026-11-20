@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__,2).'/media.php';
 
 if (!function_exists('courses_slugify')) {
     function courses_slugify(string $value): string

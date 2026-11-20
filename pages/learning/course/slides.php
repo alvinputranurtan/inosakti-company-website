@@ -21,12 +21,12 @@ include __DIR__.'/../../../inc/header.php';
       <p class="text-slate-500 text-sm"><?php echo htmlspecialchars((string) ($course['title'] ?? '')); ?></p>
     </div>
     <?php if (!empty($primary['file_url'])): ?>
-      <a href="<?php echo htmlspecialchars((string) $primary['file_url']); ?>" class="px-4 py-2 rounded-lg border border-slate-200 text-sm font-semibold" download>Download</a>
+      <a href="<?php echo htmlspecialchars((string) $primary['file_url']); ?>" class="inline-flex min-h-11 items-center px-4 py-2 rounded-lg border border-slate-200 text-sm font-semibold" download>Unduh materi</a>
     <?php endif; ?>
   </div>
   <div class="bg-white border border-slate-200 rounded-2xl p-6">
     <div class="aspect-video rounded-xl overflow-hidden border border-slate-200">
-      <img class="w-full h-full object-cover" src="<?php echo htmlspecialchars((string) ($course['featured_image'] ?? 'https://images.unsplash.com/photo-1553406830-ef2513450d76?q=80&w=1600&auto=format&fit=crop')); ?>" alt="Slide"/>
+      <img class="w-full h-full object-cover" src="<?php echo htmlspecialchars(learning_asset_url((string) ($course['featured_image'] ?? 'https://images.unsplash.com/photo-1553406830-ef2513450d76?q=80&w=1600&auto=format&fit=crop'),(string)$basePath)); ?>" alt="Slide"/>
     </div>
     <div class="mt-4 text-sm text-slate-600">
       <?php echo htmlspecialchars((string) ($pageCfg['description'] ?? 'Gunakan slide ini untuk memahami topic design, QoS, reconnect strategy, dan validasi payload telemetry.')); ?>

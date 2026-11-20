@@ -64,7 +64,7 @@ $basePath = $basePath ?? '';
         <ul class="space-y-3 text-sm text-slate-600 dark:text-slate-400">
           <li class="flex gap-3">
             <span class="material-symbols-outlined text-primary">call</span>
-            <span>0882007085761</span>
+            <span>+62 859-4714-6899</span>
           </li>
           <li class="flex gap-3">
             <span class="material-symbols-outlined text-primary">mail</span>
@@ -98,7 +98,7 @@ $basePath = $basePath ?? '';
           </div>
           <textarea class="bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-lg text-sm px-4 py-3 focus:ring-2 focus:ring-primary w-full" placeholder="Pesan Anda" rows="4"></textarea>
           <button class="w-full bg-primary py-3 rounded-lg font-bold text-white hover:bg-blue-800 transition-all">Kirim Pesan</button>
-          <a href="https://wa.me/+62882007085761" class="block w-full border-2 border-primary text-primary py-3 rounded-lg font-bold hover:bg-slate-50 dark:hover:bg-slate-800 transition-all mt-4 text-center">Konsultasi Sekarang</a>
+<a href="https://wa.me/6285947146899" class="block w-full border-2 border-primary text-primary py-3 rounded-lg font-bold hover:bg-slate-50 dark:hover:bg-slate-800 transition-all mt-4 text-center">Konsultasi Sekarang</a>
         </form>
       </div>
     </div>

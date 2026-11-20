@@ -1,6 +1,6 @@
 # Product Purchase, Web, and Shopee Pricing Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Let administrators enter a purchase price and receive editable, Rp250-rounded web and Shopee price recommendations that protect a 20% margin using an 8% safe Shopee deduction estimate.
 
@@ -29,7 +29,7 @@
 **Interfaces:**
 - Produces: `product_price_round_up(float,int): float`, `product_price_recommend_web(float,float): float`, `product_price_recommend_shopee(float,float): float`, `product_price_margin_percent(float,float): ?float`, `product_price_is_below_recommendation(float,float): bool`, and `product_pricing_resolve_prices(?float,?float,?float,float): array`.
 
-- [ ] **Step 1: Write the failing domain test**
+- [x] **Step 1: Write the failing domain test**
 
 ```php
 require_once __DIR__ . '/../inc/product_pricing.php';
@@ -41,13 +41,13 @@ pricing_assert(product_price_recommend_shopee(125000, 8) === 136000.0, 'Custom w
 pricing_assert(product_price_is_below_recommendation(119750, 120000), 'Below-target price must warn.');
 ```
 
-- [ ] **Step 2: Run the test and verify RED**
+- [x] **Step 2: Run the test and verify RED**
 
 Run: `docker exec -w /var/www/html inosakti-cloud-web php tests/product_pricing_domain_test.php`
 
 Expected: FAIL because `inc/product_pricing.php` or its functions do not exist.
 
-- [ ] **Step 3: Implement the pricing functions**
+- [x] **Step 3: Implement the pricing functions**
 
 ```php
 const PRODUCT_WEB_MARGIN_PERCENT = 20.0;
@@ -84,13 +84,13 @@ function product_pricing_resolve_prices(?float $purchase, ?float $web, ?float $s
 }
 ```
 
-- [ ] **Step 4: Run the domain test and verify GREEN**
+- [x] **Step 4: Run the domain test and verify GREEN**
 
 Run: `docker exec -w /var/www/html inosakti-cloud-web php tests/product_pricing_domain_test.php`
 
 Expected: `Product pricing domain validation passed.`
 
-- [ ] **Step 5: Commit the isolated domain module**
+- [x] **Step 5: Commit the isolated domain module**
 
 ```bash
 git add inc/product_pricing.php tests/product_pricing_domain_test.php
@@ -108,7 +108,7 @@ git commit -m "feat: add product pricing recommendations"
 - Consumes: pricing constants from Task 1.
 - Produces: nullable `products.purchase_price`, nullable `products.shopee_price`, `commerce_settings`, `product_pricing_safe_fee(mysqli): float`, and `product_pricing_update_safe_fee(mysqli,float): void`.
 
-- [ ] **Step 1: Write the failing schema test**
+- [x] **Step 1: Write the failing schema test**
 
 ```php
 $columns = $db->query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='products' AND COLUMN_NAME IN ('purchase_price','shopee_price')")->fetch_all(MYSQLI_ASSOC);
@@ -117,13 +117,13 @@ $setting = $db->query("SELECT setting_value FROM commerce_settings WHERE setting
 pricing_schema_assert((float)$setting['setting_value'] === 8.0, 'Safe fee default must be 8%.');
 ```
 
-- [ ] **Step 2: Run the schema test and verify RED**
+- [x] **Step 2: Run the schema test and verify RED**
 
 Run: `docker exec -w /var/www/html inosakti-cloud-web php tests/product_pricing_schema_test.php`
 
 Expected: FAIL because migration 031 has not been applied.
 
-- [ ] **Step 3: Create and apply migration 031**
+- [x] **Step 3: Create and apply migration 031**
 
 ```sql
 ALTER TABLE products
@@ -143,17 +143,17 @@ ON DUPLICATE KEY UPDATE setting_key=VALUES(setting_key);
 
 Apply inside `inosakti-cloud-db`, then insert `031_product_purchase_shopee_pricing.sql` into `schema_migrations`.
 
-- [ ] **Step 4: Implement setting read/update helpers**
+- [x] **Step 4: Implement setting read/update helpers**
 
 Use a prepared SELECT with an 8% fallback and reject values outside `0 <= fee < 100`. Save using `INSERT ... ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)`.
 
-- [ ] **Step 5: Run domain and schema tests**
+- [x] **Step 5: Run domain and schema tests**
 
 Run: `php tests/product_pricing_domain_test.php && php tests/product_pricing_schema_test.php`
 
 Expected: both PASS and existing `products.price` values unchanged.
 
-- [ ] **Step 6: Commit schema and repository changes**
+- [x] **Step 6: Commit schema and repository changes**
 
 ```bash
 git add database/031_product_purchase_shopee_pricing.sql inc/product_pricing.php tests/product_pricing_schema_test.php
@@ -170,17 +170,17 @@ git commit -m "feat: store purchase and Shopee prices"
 - Consumes: all Task 1 and Task 2 pricing helpers and schema columns.
 - Produces: persisted purchase, web, and Shopee prices plus global fee updates.
 
-- [ ] **Step 1: Write a database integration test for automatic and custom prices**
+- [x] **Step 1: Write a database integration test for automatic and custom prices**
 
 The test creates a unique inactive QA product, resolves purchase price Rp100,000 through `product_pricing_resolve_prices`, persists its returned values, asserts recommended prices Rp120,000 and Rp130,500, resolves and persists explicit Rp125,000/Rp140,000 overrides, asserts they remain unchanged, and deletes the QA row in `finally`.
 
-- [ ] **Step 2: Run the integration test and verify RED**
+- [x] **Step 2: Run the integration test and verify RED**
 
 Run: `docker exec -w /var/www/html inosakti-cloud-web php tests/product_pricing_admin_integration_test.php`
 
 Expected: FAIL because the admin save path does not persist the new columns.
 
-- [ ] **Step 3: Update POST parsing and validation**
+- [x] **Step 3: Update POST parsing and validation**
 
 ```php
 $purchaseRaw = trim((string)($_POST['purchase_price'] ?? ''));
@@ -200,19 +200,19 @@ $shopeePrice = $resolvedPrices['shopee_price'];
 
 Reject negative numeric values. Keep explicit custom values and require a web price for new legacy-style products without purchase price.
 
-- [ ] **Step 4: Add the pricing columns to every existing INSERT/UPDATE branch**
+- [x] **Step 4: Add the pricing columns to every existing INSERT/UPDATE branch**
 
 Add `purchase_price=?` and `shopee_price=?` alongside `price=?`, with nullable values bound consistently. Do not alter image/category/full-description compatibility behavior.
 
-- [ ] **Step 5: Add a CSRF-protected `save_pricing_setting` action**
+- [x] **Step 5: Add a CSRF-protected `save_pricing_setting` action**
 
 Parse `shopee_safe_fee_percent`, call `product_pricing_update_safe_fee`, flash success, and redirect back to `/admin/products`.
 
-- [ ] **Step 6: Expand product SELECTs and edit-button datasets**
+- [x] **Step 6: Expand product SELECTs and edit-button datasets**
 
 Every result query includes `p.purchase_price,p.shopee_price`; edit buttons expose `data-purchase-price` and `data-shopee-price` without changing public queries.
 
-- [ ] **Step 7: Run the integration and regression tests**
+- [x] **Step 7: Run the integration and regression tests**
 
 Run pricing tests plus catalog, cart, checkout, and stock tests. Expected: all PASS and no QA rows remain.
 
@@ -227,15 +227,15 @@ Run pricing tests plus catalog, cart, checkout, and stock tests. Expected: all P
 - Consumes: server-provided `safeFeePercent`, purchase/web/Shopee values, and recommendations.
 - Produces: live auto-fill, editable overrides, reset actions, warnings, and list/detail price visibility.
 
-- [ ] **Step 1: Add the global Shopee fee form**
+- [x] **Step 1: Add the global Shopee fee form**
 
 Render a compact card above the product form containing a number input with `min="0"`, `max="99.99"`, `step="0.01"`, the current 8% value, CSRF token, and independent save action.
 
-- [ ] **Step 2: Replace the single price input with a three-field pricing panel**
+- [x] **Step 2: Replace the single price input with a three-field pricing panel**
 
 Add `formPurchasePrice`, retain `formPrice` as “Harga Web”, add `formShopeePrice`, recommendation text, warning elements, and recommendation reset buttons. Selling-price inputs stay editable.
 
-- [ ] **Step 3: Add mirrored JavaScript calculations**
+- [x] **Step 3: Add mirrored JavaScript calculations**
 
 ```js
 const roundUp = value => Math.ceil(Math.max(0, value) / 250) * 250;
@@ -245,15 +245,15 @@ const recommendShopee = web => roundUp(web / (1 - safeFeePercent / 100));
 
 Track `webOverridden` and `shopeeOverridden`. Purchase changes update untouched selling fields; web changes update an untouched Shopee field; manual inputs show warnings; reset buttons restore recommendations.
 
-- [ ] **Step 4: Populate pricing state during add/edit/reset**
+- [x] **Step 4: Populate pricing state during add/edit/reset**
 
 Edit mode loads all three stored values, considers a value overridden when it differs from the current recommendation, and renders warnings. Reset clears override state and recommendation labels.
 
-- [ ] **Step 5: Expand mobile cards and desktop table**
+- [x] **Step 5: Expand mobile cards and desktop table**
 
 Show Harga Beli, Web, and Shopee, using “Belum diisi/dihitung” for nulls and warning badges for below-recommendation custom values.
 
-- [ ] **Step 6: Rebuild Tailwind and verify responsive rendering**
+- [x] **Step 6: Rebuild Tailwind and verify responsive rendering**
 
 Run Tailwind CLI, then inspect desktop and mobile admin layouts with no horizontal page overflow.
 
@@ -266,26 +266,26 @@ Run Tailwind CLI, then inspect desktop and mobile admin layouts with no horizont
 **Interfaces:**
 - Produces: verified local/container/production behavior with no QA residue.
 
-- [ ] **Step 1: Run fresh lint and complete tests**
+- [x] **Step 1: Run fresh lint and complete tests**
 
 Lint all modified PHP files and run every existing PHP test plus the three new pricing tests inside `inosakti-cloud-web`.
 
-- [ ] **Step 2: Run isolated admin E2E**
+- [x] **Step 2: Run isolated admin E2E**
 
 Create an inactive QA product using only purchase price, verify automatic Rp250-rounded values, edit both manual prices, verify warnings and persistence, then delete it and confirm stock/catalog rows are unaffected.
 
-- [ ] **Step 3: Verify global fee behavior**
+- [x] **Step 3: Verify global fee behavior**
 
 Temporarily change the safe rate on QA to a non-default value, verify recommendations change without rewriting saved product prices, then restore exactly 8%.
 
-- [ ] **Step 4: Deploy source and built CSS**
+- [x] **Step 4: Deploy source and built CSS**
 
 Copy changed files into `inosakti-cloud-web`, verify source/container hashes match, and ensure the migration is registered once.
 
-- [ ] **Step 5: Smoke-test all access paths**
+- [x] **Step 5: Smoke-test all access paths**
 
 Verify admin products and public shop return HTTP 200 locally, on `https://inosakti.com`, and through Tailnet. Confirm public cards still use `products.price` and do not expose purchase/Shopee prices.
 
-- [ ] **Step 6: Confirm cleanup and document evidence**
+- [x] **Step 6: Confirm cleanup and document evidence**
 
 Confirm no `qa-%` pricing products remain, the safe rate is 8%, all tests pass, and unrelated dirty-worktree files were not modified.

@@ -1,6 +1,6 @@
 /* sw.js - InoSakti PWA Service Worker (safe for PHP sites) */
 
-const CACHE_NAME = "inosakti-v4";
+const CACHE_NAME = "inosakti-v5";
 const BASE = new URL(self.registration.scope).pathname.replace(/\/$/, "");
 
 function withBase(path) {
@@ -120,7 +120,23 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Asset statis: cache-first + populate cache
+  // Stylesheet perlu network-first agar perubahan UI tidak tertahan cache lama.
+  if (url.pathname.endsWith(".css") && !isSensitive(url)) {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.status === 200) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(req, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(req))
+    );
+    return;
+  }
+
+  // Asset statis lain: cache-first + populate cache
   if (isStaticAsset(url) && !isSensitive(url)) {
     event.respondWith(
       caches.match(req).then((cached) => {

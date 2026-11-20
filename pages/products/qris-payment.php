@@ -1,187 +1,134 @@
 <?php
-$pageTitle = 'Pembayaran QRIS | InoSakti - Engineering & Technology Solutions';
+declare(strict_types=1);
+
+require_once __DIR__ . '/../../inc/config.php';
+require_once __DIR__ . '/../../inc/commerce_qris.php';
+require_once __DIR__ . '/../../inc/commerce_cart.php';
+require_once __DIR__ . '/../../inc/commerce_pending_payment.php';
+require_once __DIR__ . '/../../inc/commerce_checkout.php';
+
+$db = new mysqli((string)$dbConfig['host'], (string)$dbConfig['user'], (string)$dbConfig['pass'], (string)$dbConfig['name'], (int)$dbConfig['port']);
+inosakti_init_db_connection($db);
+checkout_expire_pending_orders($db);
+$paymentId = (int)($_GET['payment'] ?? 0);
+$token = (string)($_GET['token'] ?? '');
+$payment = null;
+$items = [];
+$error = '';
+
+if ($paymentId > 0 && preg_match('/^[a-f0-9]{64}$/', $token)) {
+    $stmt = $db->prepare("SELECT q.*,p.payment_status,p.amount,o.id order_id,o.order_number,o.subtotal,o.shipping_cost,o.grand_total,o.status order_status,o.payment_expires_at,c.full_name,c.email,c.phone,a.address_line,a.city,a.province,a.postal_code,s.courier,s.service FROM qris_payment_proofs q JOIN payments p ON p.id=q.payment_id JOIN orders o ON o.id=p.order_id JOIN customers c ON c.id=o.customer_id LEFT JOIN customer_addresses a ON a.order_id=o.id LEFT JOIN shipments s ON s.order_id=o.id WHERE q.payment_id=? AND q.access_token=? LIMIT 1");
+    $stmt->bind_param('is', $paymentId, $token);
+    $stmt->execute();
+    $payment = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    if ($payment) {
+        $stmt = $db->prepare('SELECT product_name,qty,unit_price,line_total FROM order_items WHERE order_id=? ORDER BY id');
+        $stmt->bind_param('i', $payment['order_id']);
+        $stmt->execute();
+        $items = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+    }
+}
+
+$isRecoverable = $payment ? pending_payment_is_recoverable($payment) : false;
+$remembered = pending_payment_current();
+if ($isRecoverable) {
+    pending_payment_remember($paymentId, $token);
+} elseif ($remembered && $remembered['payment_id'] === $paymentId && hash_equals($remembered['access_token'], $token)) {
+    pending_payment_forget();
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $payment && $isRecoverable && ($_POST['action'] ?? '') === 'cancel') {
+    if (!cart_verify_csrf(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : null)) {
+        $error = 'Token keamanan tidak valid. Muat ulang halaman lalu coba lagi.';
+    } elseif (checkout_cancel_pending_payment($db, $paymentId, $token, 'cancelled', 'Dibatalkan oleh customer.')) {
+        pending_payment_forget();
+        header('Location: ' . $basePath . '/pages/products/qris-payment?payment=' . $paymentId . '&token=' . rawurlencode($token));
+        exit;
+    } else {
+        $error = 'Pembayaran tidak lagi dapat dibatalkan.';
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && $payment && $isRecoverable) {
+    $bank = trim((string)($_POST['sender_bank'] ?? ''));
+    $sender = trim((string)($_POST['sender_name'] ?? ''));
+    $file = $_FILES['proof'] ?? null;
+    $mime = $file && is_uploaded_file($file['tmp_name']) ? (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']) : '';
+    $extension = $file ? qris_proof_extension((int)$file['error'], (int)$file['size'], (string)$mime) : null;
+    if (!cart_verify_csrf(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : null)) {
+        $error = 'Token keamanan tidak valid. Muat ulang halaman lalu coba lagi.';
+    } elseif ($bank === '' || $sender === '' || !$file || !is_uploaded_file($file['tmp_name']) || $extension === null) {
+        $error = 'Isi bank dan nama pengirim, lalu unggah JPG, PNG, atau WebP maksimal 5 MB.';
+    } else {
+        $dir = qris_payment_proof_upload_dir();
+        if (!is_dir($dir)) mkdir($dir, 0755, true);
+        $filename = 'qris-' . $paymentId . '-' . bin2hex(random_bytes(8)) . '.' . $extension;
+        if (move_uploaded_file($file['tmp_name'], $dir . '/' . $filename)) {
+            $path = 'assets/uploads/payment-proofs/' . $filename;
+            $oldPath = (string)($payment['proof_path'] ?? '');
+            $stmt = $db->prepare("UPDATE qris_payment_proofs SET sender_bank=?,sender_name=?,proof_path=?,review_status='submitted',review_note=NULL WHERE payment_id=? AND access_token=? AND review_status='awaiting_upload'");
+            $stmt->bind_param('sssis', $bank, $sender, $path, $paymentId, $token);
+            $stmt->execute();
+            $changed = $stmt->affected_rows;
+            $stmt->close();
+            if ($changed === 1) {
+                if ($oldPath !== '' && basename($oldPath) !== $filename) {
+                    $oldFile = $dir . '/' . basename($oldPath);
+                    if (is_file($oldFile)) unlink($oldFile);
+                }
+                pending_payment_forget();
+                header('Location: ' . $basePath . '/pages/products/qris-payment?payment=' . $paymentId . '&token=' . rawurlencode($token));
+                exit;
+            }
+            unlink($dir . '/' . $filename);
+            $error = 'Bukti pembayaran tidak lagi dapat diperbarui.';
+        } else {
+            $error = 'Bukti pembayaran gagal disimpan.';
+        }
+    }
+}
+
+$pageTitle = 'Pembayaran QRIS | InoSakti';
 include __DIR__ . '/../../inc/header.php';
+$statusLabels = [
+    'awaiting_upload' => 'Belum valid — bukti belum dikirim',
+    'submitted' => 'Menunggu verifikasi admin',
+    'approved' => 'Pembayaran disetujui',
+    'rejected' => 'Bukti ditolak',
+    'cancelled' => 'Dibatalkan oleh customer',
+    'expired' => 'Waktu pembayaran habis',
+];
+$statusLabel = $payment ? ($statusLabels[$payment['review_status']] ?? $payment['review_status']) : '';
+if ($payment && $payment['order_status'] === 'cancelled' && !in_array($payment['review_status'], ['cancelled','expired'], true)) $statusLabel = 'Pesanan dibatalkan';
+$qrisImageVersion = qris_asset_version(__DIR__ . '/../../assets/img/qris.png');
 ?>
-
-<main class="container mx-auto px-6 py-12 flex items-center justify-center">
-<div class="max-w-5xl w-full grid grid-cols-1 lg:grid-cols-12 gap-8 items-start modal-entrance">
-<div class="lg:col-span-7">
-<div class="checkout-card overflow-hidden">
-<div class="flex items-center justify-between mb-8 pb-4 border-b border-slate-50 dark:border-slate-700/50">
-<div class="flex items-center gap-3">
-<span class="material-symbols-outlined text-primary">qr_code_2</span>
-<h2 class="text-xl font-bold">Pembayaran QRIS</h2>
-</div>
-<div class="h-8 w-auto">
-<img alt="QRIS Logo" class="h-full object-contain grayscale brightness-0 dark:brightness-200" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDGnMGKMurYYfAinzqS0tZp6qa2H3rluWfzXKH6FfMXrB5uXY_1ChIVl_xWShQPhYA885jSj8sjuHCEokOtUVRrHXzAr0bKK0nqsoqEpK7v3gKh2UfxoiVMJDQmdcc8r2bbjMqiwCkKPk_cJT-NxH8Cxuqg_3ov2QXDS5cgKtv6Oow1HWvbIqv3_IVQcq81oUvfC4rCzaX2J1blhCPmwAwKTJgT3Cpx9FdW6EtcRpuerUABEgE4-v8kgt_fEkC0M_tScDinfPbVQg"/>
-</div>
-</div>
-<div class="flex flex-col items-center py-6">
-<div class="relative p-6 bg-white rounded-2xl shadow-[0_0_40px_rgba(30,58,138,0.15)] dark:shadow-[0_0_40px_rgba(30,58,138,0.3)] border border-slate-100 group">
-<div class="scan-line top-0 left-0"></div>
-<div class="relative w-64 h-64 bg-white">
-<img alt="Payment QR Code" class="w-full h-full object-contain" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBL1m1xGH527cx6DS8JCTHf19shKs0gRNoxBXIApzjiWAH7w48svXK8FROVgaI_7HKYO4apnzmsNDPUyPXWQCDei6ap727IVD2ltsSNKgjuEvppqYN8hS_kaClQIE37xYBxiBgrJThk0u1R-k8LMH9gMb1HQ7Gsxfnj0zSMVl6aNmTjg30di_6wdb7f-qefn7ChYWp-MjWp40RLRlJg2PkJ6hQu8bL18auL3XamYDiwCS4mo8sG01Ecx1Q-mG1I1T_pD_N2G9toSg"/>
-</div>
-</div>
-<div class="mt-10 w-full max-w-sm">
-<h3 class="font-bold text-sm mb-4 text-center text-slate-500 uppercase tracking-wider">Petunjuk Pembayaran</h3>
-<div class="space-y-4">
-<div class="flex gap-4 items-start">
-<div class="w-6 h-6 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-bold shrink-0">1</div>
-<p class="text-sm font-medium">Buka aplikasi e-wallet (GoPay, OVO, Dana, LinkAja) atau Mobile Banking Anda.</p>
-</div>
-<div class="flex gap-4 items-start">
-<div class="w-6 h-6 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-bold shrink-0">2</div>
-<p class="text-sm font-medium">Pilih menu <span class="font-bold">Scan QR</span> dan arahkan kamera ke kode QR di atas.</p>
-</div>
-<div class="flex gap-4 items-start">
-<div class="w-6 h-6 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-bold shrink-0">3</div>
-<p class="text-sm font-medium">Periksa detail tagihan lalu klik <span class="font-bold">Bayar</span> untuk menyelesaikan transaksi.</p>
-</div>
-</div>
-</div>
-</div>
-</div>
-</div>
-<div class="lg:col-span-5 space-y-4">
-<div class="bg-red-50 dark:bg-red-900/20 border border-red-100 dark:border-red-800 rounded-2xl p-4 flex items-center justify-between">
-<div class="flex items-center gap-3">
-<span class="material-symbols-outlined text-red-600 timer-pulse">timer</span>
-<span class="text-sm font-bold text-red-800 dark:text-red-400">Selesaikan dalam</span>
-</div>
-<span class="text-lg font-black text-red-600 timer-pulse">14:59</span>
-</div>
-<div class="checkout-card">
-<h2 class="text-lg font-bold mb-6">Ringkasan Pembayaran</h2>
-<div class="space-y-4 mb-6">
-<div class="flex items-center justify-between text-sm">
-<span class="text-slate-500">ID Pesanan</span>
-<span class="font-bold">#INO-8842109</span>
-</div>
-<div class="flex items-center justify-between text-sm">
-<span class="text-slate-500">Metode</span>
-<span class="font-bold">QRIS Dynamic</span>
-</div>
-</div>
-<div class="space-y-3 mb-8 pt-6 border-t border-slate-100 dark:border-slate-700">
-<div class="flex justify-between items-center">
-<span class="text-base font-bold text-slate-600 dark:text-slate-400">Total Bayar</span>
-<span class="text-2xl font-extrabold text-primary dark:text-white">Rp466.000</span>
-</div>
-</div>
-<div class="space-y-4">
-<button class="w-full bg-primary hover:bg-blue-800 text-white font-bold py-4 rounded-xl transition-all shadow-lg shadow-primary/20 flex items-center justify-center gap-2 group">
-                        Cek Status Pembayaran
-                        <span class="material-symbols-outlined text-xl group-hover:scale-110 transition-transform">sync</span>
-</button>
-<button onclick="history.back()" class="w-full text-sm font-bold text-slate-500 hover:text-primary transition-colors text-center block py-2">
-                        Ganti Metode Pembayaran
-                    </button>
-</div>
-<div class="mt-8 pt-6 border-t border-slate-100 dark:border-slate-700">
-<div class="flex items-center gap-3 justify-center">
-<div class="p-2 bg-slate-50 dark:bg-slate-700/50 rounded-lg">
-<span class="material-symbols-outlined text-slate-400 text-xl">verified_user</span>
-</div>
-<p class="text-[10px] text-slate-400 font-medium leading-tight">
-                            Pembayaran Aman &amp; Terenkripsi<br/>
-                            Diawasi oleh Bank Indonesia
-                        </p>
-</div>
-</div>
-</div>
-<div class="checkout-card p-4">
-<div class="flex items-center gap-3">
-<div class="w-10 h-10 bg-blue-50 dark:bg-blue-900/20 rounded-lg flex items-center justify-center">
-<span class="material-symbols-outlined text-primary text-xl">help</span>
-</div>
-<div>
-<p class="text-xs font-bold">Butuh Bantuan?</p>
-<p class="text-[10px] text-slate-500 font-medium mt-0.5">Hubungi dukungan teknis InoSakti</p>
-</div>
-<button class="ml-auto material-symbols-outlined text-slate-300 hover:text-primary transition-colors">arrow_forward_ios</button>
-</div>
-</div>
-</div>
-</div>
-</main>
-<?php
-include __DIR__ . '/../../inc/footer.php';
-exit;
-?>
-<div class="container mx-auto px-6">
-<div class="grid grid-cols-1 lg:grid-cols-4 gap-12 mb-20">
-<div>
-<div class="flex items-center gap-2 mb-8">
-<span class="text-3xl font-black tracking-tighter text-primary dark:text-white flex items-center gap-2">
-<img src="<?php echo $basePath; ?>/assets/img/logo_inosakti.png" alt="InoSakti" class="h-25 w-auto" />
-                        </span>
-</div>
-<h4 class="font-bold mb-4 uppercase text-sm tracking-widest text-slate-900 dark:text-white">Maps</h4>
-<div class="mb-8 overflow-hidden rounded-xl h-48 border border-slate-200 dark:border-slate-700">
-<iframe allowfullscreen="" height="100%" loading="lazy" src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3959.954641957262!2d110.4391!3d-7.0142!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x0%3A0x0!2zN8KwMDAnNTEuMSJTIDExMMKwMjYnMjAuOCJF!5e0!3m2!1sen!2sid!4v1620000000000!5m2!1sen!2sid" style="border:0;" width="100%"></iframe>
-</div>
-</div>
-<div>
-<h4 class="font-bold mb-8 uppercase text-sm tracking-widest text-slate-900 dark:text-white">Lokasi</h4>
-<ul class="space-y-6 text-sm text-slate-600 dark:text-slate-400">
-<li class="flex gap-3">
-<span class="material-symbols-outlined text-primary">location_on</span>
-<span>Alamat Office and Workshop : Dinar Blok B No. 1, Semarang, Jawa Tengah</span>
-</li>
-<li class="flex gap-3">
-<span class="material-symbols-outlined text-primary">location_on</span>
-<span>Alamat Workshop : Leyangan Baru Blok A No. 12, Ungaran, Kab. Semarang</span>
-</li>
-<li class="flex gap-3">
-<span class="material-symbols-outlined text-primary">location_on</span>
-<span>Alamat Kursus dan Pelatihan : Lamper Tengah Gg. IX No. 11, Semarang</span>
-</li>
-</ul>
-<h4 class="font-bold mt-8 mb-4 uppercase text-sm tracking-widest text-slate-900 dark:text-white">Kontak</h4>
-<ul class="space-y-3 text-sm text-slate-600 dark:text-slate-400">
-<li class="flex gap-3">
-<span class="material-symbols-outlined text-primary">call</span>
-<span>0882007085761</span>
-</li>
-<li class="flex gap-3">
-<span class="material-symbols-outlined text-primary">mail</span>
-<span>inosakti25@gmail.com</span>
-</li>
-</ul>
-</div>
-<div>
-<h4 class="font-bold mb-8 uppercase text-sm tracking-widest text-slate-900 dark:text-white">Navigasi</h4>
-<ul class="space-y-3 text-sm font-semibold text-slate-600 dark:text-slate-400">
-<li><a class="hover:text-primary transition-colors" href="../../">Home</a></li>
-<li><a class="hover:text-primary transition-colors" href="../../#layanan">Layanan Kami</a></li>
-<li><a class="hover:text-primary transition-colors" href="../../#produk">Produk Kami</a></li>
-<li><a class="hover:text-primary transition-colors" href="../../#portofolio">Portofolio</a></li>
-<li><a class="hover:text-primary transition-colors" href="../../#ecommerce">Ecommerce</a></li>
-<li><a class="hover:text-primary transition-colors" href="../../#social">Sosial Media</a></li>
-<li><a class="hover:text-primary transition-colors" href="#">Mitra &amp; Pelanggan Kami</a></li>
-<li><a class="hover:text-primary transition-colors" href="../../#testimonial">Testimonial</a></li>
-<li><a class="hover:text-primary transition-colors" href="#">Special Partners</a></li>
-<li><a class="hover:text-primary transition-colors" href="#">Kontak</a></li>
-</ul>
-</div>
-<div>
-<h4 class="font-bold mb-8 uppercase text-sm tracking-widest text-slate-900 dark:text-white">Tinggalkan Pesan</h4>
-<form class="space-y-4">
-<div class="grid grid-cols-1 gap-4">
-<input class="bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-lg text-sm px-4 py-3 focus:ring-2 focus:ring-primary w-full" placeholder="Nama Lengkap" type="text"/>
-<input class="bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-lg text-sm px-4 py-3 focus:ring-2 focus:ring-primary w-full" placeholder="Email" type="email"/>
-</div>
-<textarea class="bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-lg text-sm px-4 py-3 focus:ring-2 focus:ring-primary w-full" placeholder="Pesan Anda" rows="4"></textarea>
-<button class="w-full bg-primary py-3 rounded-lg font-bold text-white hover:bg-blue-800 transition-all">Kirim Pesan</button>
-<a href="https://wa.me/+62882007085761" class="block w-full border-2 border-primary text-primary py-3 rounded-lg font-bold hover:bg-slate-50 dark:hover:bg-slate-800 transition-all mt-4 text-center">Konsultasi Sekarang</a>
-</form>
-</div>
-</div>
-<div class="pt-8 border-t border-slate-100 dark:border-slate-800 text-center">
-<p class="text-sm text-slate-500 font-bold">© 2024 InoSakti Group. All Rights Reserved.</p>
-</div>
-</div>
-</footer>
-
-</body></html>
+<div class="h-16"></div>
+<main class="bg-slate-50 min-h-screen py-6 sm:py-10"><div class="container mx-auto max-w-5xl px-3 sm:px-6">
+<?php if (!$payment): ?>
+  <div class="bg-white border rounded-xl p-12 text-center"><span class="material-symbols-outlined text-5xl text-slate-300">lock</span><h1 class="font-bold text-xl mt-3">Pembayaran tidak ditemukan</h1><p class="text-sm text-slate-500 mt-2">Pastikan tautan pembayaran lengkap atau pulihkan pesanan menggunakan data checkout.</p><a class="inline-block mt-4 text-primary font-bold" href="<?= $basePath ?>/pages/products/order-payment">Cari pesanan pending</a></div>
+<?php else: ?>
+  <div class="mb-5"><h1 class="text-xl sm:text-2xl font-extrabold">Pembayaran QRIS</h1><p class="text-sm text-slate-500">Pesanan <?= htmlspecialchars((string)$payment['order_number']) ?></p></div>
+  <?php if ($error): ?><div class="mb-4 bg-red-50 border border-red-200 text-red-700 p-4 rounded-xl text-sm"><?= htmlspecialchars($error) ?></div><?php endif; ?>
+  <?php if ($isRecoverable): ?><div class="mb-4 rounded-xl border border-red-200 bg-red-50 p-4 flex items-center justify-between gap-4"><div><b class="text-red-800">Batas pembayaran</b><p class="text-xs text-red-600 mt-1">Pesanan otomatis dibatalkan jika bukti belum dikirim.</p></div><div id="paymentCountdown" data-expires="<?= htmlspecialchars(date(DATE_ATOM, strtotime((string)$payment['payment_expires_at']))) ?>" class="font-black text-xl text-red-700 tabular-nums">30:00</div></div><?php endif; ?>
+  <?php if ($isRecoverable): ?><div class="mb-4 bg-amber-50 border border-amber-200 text-amber-800 p-4 rounded-xl text-sm"><b>Pesanan belum valid.</b> Data dan stok sudah disimpan, tetapi pesanan baru dapat diverifikasi setelah bukti pembayaran dikirim. Simpan nomor pesanan <b><?= htmlspecialchars((string)$payment['order_number']) ?></b>; pembayaran dapat dibuka kembali melalui <a class="underline font-bold" href="<?= $basePath ?>/pages/products/order-payment">Cari Pesanan</a>.</div><?php endif; ?>
+  <div class="grid lg:grid-cols-[1fr_360px] gap-5 items-start">
+    <div class="space-y-4">
+      <section class="bg-white border border-slate-200 rounded-xl p-4 sm:p-5"><h2 class="font-bold mb-3">Produk Dipesan</h2><?php foreach ($items as $item): ?><div class="flex justify-between gap-3 py-3 border-t border-slate-100 text-sm"><span><?= htmlspecialchars((string)$item['product_name']) ?><small class="block text-slate-500"><?= (int)$item['qty'] ?> × Rp<?= number_format((float)$item['unit_price'], 0, ',', '.') ?></small></span><b>Rp<?= number_format((float)$item['line_total'], 0, ',', '.') ?></b></div><?php endforeach; ?></section>
+      <section class="bg-white border border-slate-200 rounded-xl p-4 sm:p-5"><h2 class="font-bold mb-3">Pengiriman</h2><p class="text-sm"><b><?= htmlspecialchars((string)$payment['full_name']) ?> · <?= htmlspecialchars((string)$payment['phone']) ?></b><br><?= htmlspecialchars(trim(implode(', ', array_filter([$payment['address_line'], $payment['city'], $payment['province'], $payment['postal_code']])))) ?></p><p class="text-xs text-slate-500 mt-3"><?= htmlspecialchars((string)$payment['courier']) ?> · <?= htmlspecialchars((string)$payment['service']) ?></p></section>
+      <section class="bg-white border border-slate-200 rounded-xl p-4 sm:p-5">
+        <div class="flex justify-between gap-3 items-center"><h2 class="font-bold">Status pembayaran</h2><span class="px-3 py-1 rounded-full text-xs font-bold <?= $payment['review_status'] === 'approved' ? 'bg-emerald-100 text-emerald-700' : (($payment['review_status'] === 'rejected' || $payment['order_status'] === 'cancelled') ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700') ?>"><?= htmlspecialchars($statusLabel) ?></span></div>
+        <?php if ($payment['review_note']): ?><p class="mt-3 text-sm text-red-600">Catatan admin: <?= htmlspecialchars((string)$payment['review_note']) ?></p><?php endif; ?>
+        <?php if ($isRecoverable): ?>
+          <form method="post" enctype="multipart/form-data" class="mt-5 grid sm:grid-cols-2 gap-3"><input type="hidden" name="csrf_token" value="<?= htmlspecialchars(cart_csrf_token()) ?>"><label class="text-xs font-bold">Bank / e-wallet pengirim<input class="form-input mt-1" name="sender_bank" required value="<?= htmlspecialchars((string)$payment['sender_bank']) ?>"></label><label class="text-xs font-bold">Nama pemilik rekening / akun<input class="form-input mt-1" name="sender_name" required value="<?= htmlspecialchars((string)$payment['sender_name']) ?>"></label><label class="sm:col-span-2 text-xs font-bold">Bukti transfer<input class="form-input mt-1" type="file" name="proof" accept="image/jpeg,image/png,image/webp" required></label><button class="sm:col-span-2 bg-primary text-white py-3 rounded-lg font-bold">Kirim bukti pembayaran</button></form>
+          <form method="post" class="mt-3" onsubmit="return confirm('Batalkan pesanan ini dan kembalikan stok?')"><input type="hidden" name="csrf_token" value="<?= htmlspecialchars(cart_csrf_token()) ?>"><input type="hidden" name="action" value="cancel"><button class="w-full border border-red-300 text-red-700 py-3 rounded-lg font-bold">Batalkan pembayaran</button></form>
+        <?php elseif ($payment['review_status'] === 'submitted'): ?><p class="text-amber-700 text-sm mt-4">Bukti sudah diterima dan sedang menunggu verifikasi admin.</p>
+        <?php elseif ($payment['review_status'] === 'approved'): ?><p class="text-emerald-700 text-sm mt-4">Pembayaran telah disetujui. Pesanan akan diproses.</p>
+        <?php else: ?><p class="text-red-700 text-sm mt-4">Pembayaran ini sudah tidak dapat dilanjutkan.</p><?php endif; ?>
+      </section>
+    </div>
+    <aside class="bg-white border border-slate-200 rounded-xl p-5 lg:sticky lg:top-24 text-center"><img src="<?= $basePath ?>/assets/img/qris.png?v=<?= htmlspecialchars($qrisImageVersion) ?>" alt="QRIS InoSakti" class="w-56 max-w-full mx-auto border rounded-xl"><p class="text-xs text-slate-500 mt-4">Scan QRIS lalu transfer dengan nominal tepat.</p><div class="text-left mt-5 space-y-2 text-sm"><div class="flex justify-between"><span>Subtotal</span><b>Rp<?= number_format((float)$payment['subtotal'], 0, ',', '.') ?></b></div><div class="flex justify-between"><span>Pengiriman</span><b>Rp<?= number_format((float)$payment['shipping_cost'], 0, ',', '.') ?></b></div><div class="flex justify-between"><span>Kode unik</span><b><?= (int)$payment['unique_code'] ?></b></div><div class="border-t pt-3 flex justify-between items-end"><b>Total bayar</b><b class="text-xl text-primary">Rp<?= number_format((float)$payment['nominal_due'], 0, ',', '.') ?></b></div></div></aside>
+  </div>
+<?php endif; ?>
+</div></main>
+<?php if ($isRecoverable): ?><script>(function(){const el=document.getElementById('paymentCountdown');if(!el)return;const deadline=new Date(el.dataset.expires).getTime();const tick=()=>{const left=Math.max(0,deadline-Date.now());const total=Math.ceil(left/1000);el.textContent=String(Math.floor(total/60)).padStart(2,'0')+':'+String(total%60).padStart(2,'0');if(left<=0)location.reload();};tick();setInterval(tick,1000);})();</script><?php endif; ?>
+<?php include __DIR__ . '/../../inc/footer.php'; ?>

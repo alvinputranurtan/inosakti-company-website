@@ -557,6 +557,8 @@ if ($hasPostCategories) {
 $repositoryImages = list_post_images($postImageDirAbs);
 
 $rows = [];
+$postQuery = trim((string)($_GET['q'] ?? ''));
+$postStatus = in_array(($_GET['status'] ?? ''), ['draft', 'published', 'archived'], true) ? (string)$_GET['status'] : '';
 if ($hasPostTranslations && $hasLanguages) {
     $languageId = admin_blog_language_id();
     if ($languageId) {
@@ -579,11 +581,16 @@ if ($hasPostTranslations && $hasLanguages) {
                 LEFT JOIN post_translations pt ON pt.post_id = p.id AND pt.language_id = ?
                 LEFT JOIN post_categories pc ON pc.id = p.category_id
                 WHERE p.deleted_at IS NULL
+                " . ($postQuery !== '' ? " AND (pt.title LIKE ? OR pt.slug LIKE ?)" : "") . "
+                " . ($postStatus !== '' ? " AND p.status=?" : "") . "
                 {$adminOrderSql}
-                LIMIT 100";
+                ";
         $stmt = admin_db()->prepare($sql);
         if ($stmt) {
-            $stmt->bind_param('i', $languageId);
+            $types = 'i'; $params = [$languageId];
+            if ($postQuery !== '') { $term = '%' . $postQuery . '%'; $types .= 'ss'; array_push($params, $term, $term); }
+            if ($postStatus !== '') { $types .= 's'; $params[] = $postStatus; }
+            $stmt->bind_param($types, ...$params);
             $stmt->execute();
             $result = $stmt->get_result();
             $rows = $result ? $result->fetch_all(MYSQLI_ASSOC) : [];
@@ -600,8 +607,9 @@ if ($hasPostTranslations && $hasLanguages) {
                    '' AS slug, '' AS excerpt, '' AS content, '' AS seo_title, '' AS seo_description, '-' AS category_name
             FROM posts p
             WHERE p.deleted_at IS NULL
+            " . ($postStatus !== '' ? " AND p.status='" . admin_db()->real_escape_string($postStatus) . "'" : "") . "
             {$adminOrderSql}
-            LIMIT 100";
+            ";
     $result = admin_db()->query($sql);
     if ($result) {
         $rows = $result->fetch_all(MYSQLI_ASSOC);
@@ -610,6 +618,12 @@ if ($hasPostTranslations && $hasLanguages) {
 
 admin_render_start('Manajemen Blog Posts', 'posts');
 ?>
+<?php admin_ui_page_header(['eyebrow'=>'Konten','title'=>'Artikel Blog','description'=>'Tulis, tinjau, dan terbitkan konten tanpa kehilangan konteks.','action_label'=>($hasPostTranslations && $hasLanguages)?'Tulis Artikel':'','action_id'=>($hasPostTranslations && $hasLanguages)?'openAddPostButton':'']); ?>
+<form method="get" class="admin-card mb-4 flex flex-col gap-3 p-4 sm:flex-row" aria-label="Filter artikel">
+  <label class="flex-1"><span class="sr-only">Cari artikel</span><input name="q" value="<?= admin_e($postQuery) ?>" class="admin-field" placeholder="Cari judul atau slug…"></label>
+  <label><span class="sr-only">Status artikel</span><select name="status" class="admin-field"><option value="">Semua status</option><option value="draft" <?= $postStatus==='draft'?'selected':'' ?>>Draf</option><option value="published" <?= $postStatus==='published'?'selected':'' ?>>Terbit</option><option value="archived" <?= $postStatus==='archived'?'selected':'' ?>>Arsip</option></select></label>
+  <button class="admin-button-primary">Terapkan</button><a href="<?= admin_e(admin_url('/admin/posts')) ?>" class="admin-button-secondary">Reset</a>
+</form>
 
 <?php if (!($hasPostTranslations && $hasLanguages)): ?>
   <div class="mb-6 rounded-xl border border-amber-200 bg-amber-50 text-amber-700 px-4 py-3 text-sm">
@@ -624,9 +638,6 @@ admin_render_start('Manajemen Blog Posts', 'posts');
 <?php endif; ?>
 
 <?php if ($hasPostTranslations && $hasLanguages): ?>
-  <div class="mb-4 flex justify-end">
-    <button id="openAddPostButton" type="button" class="px-4 py-2 bg-blue-800 text-white rounded-lg font-semibold">Buka Form Post</button>
-  </div>
   <div id="postFormCard" class="bg-white border border-slate-200 rounded-2xl p-5 mb-6 hidden">
     <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-4">
       <h2 class="font-bold text-lg">Form Post</h2>
@@ -760,7 +771,7 @@ admin_render_start('Manajemen Blog Posts', 'posts');
 <?php $tableColspan = 6 + ($hasSortOrder ? 1 : 0) + ($hasFeaturedFlag ? 1 : 0); ?>
 <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden">
   <div class="p-5 border-b border-slate-200">
-    <h2 class="font-bold text-lg">Daftar Post (maks 100 terbaru)</h2>
+    <h2 class="font-bold text-lg">Daftar Artikel <span class="text-sm font-medium text-slate-400">(<?= count($rows) ?>)</span></h2>
     <p class="text-sm text-slate-500 mt-1">Aksi cepat: ubah status atau edit isi post.</p>
   </div>
   <div class="hidden md:block overflow-x-auto">

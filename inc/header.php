@@ -11,6 +11,21 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
         'cookie_samesite' => 'Lax',
     ]);
 }
+require_once __DIR__ . '/storefront_route.php';
+$showHeaderCart = storefront_should_show_cart((string)($_SERVER['REQUEST_URI'] ?? '/'));
+$headerCartCount = 0;
+if ($showHeaderCart) {
+    require_once __DIR__ . '/commerce_cart.php';
+    try {
+        $headerCartDb = new mysqli((string)$dbConfig['host'], (string)$dbConfig['user'], (string)$dbConfig['pass'], (string)$dbConfig['name'], (int)$dbConfig['port']);
+        inosakti_init_db_connection($headerCartDb);
+        $headerCart = cart_repository_get($headerCartDb);
+        $headerCartDb->close();
+    } catch (Throwable) {
+        $headerCart = cart_session_get();
+    }
+    $headerCartCount = array_sum(array_map(static fn(array $item): int => (int) $item['qty'], $headerCart));
+}
 $authUser = $_SESSION['admin_user'] ?? null;
 $isLoggedIn = is_array($authUser);
 $roleCodes = [];
@@ -79,7 +94,8 @@ $siteNavLinks = [
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="InoSakti">
-  <link rel="stylesheet" href="<?php echo $basePath; ?>/assets/css/tailwind.css">
+  <?php $tailwindCssVersion = @filemtime(dirname(__DIR__) . '/assets/css/tailwind.css') ?: '1'; ?>
+  <link rel="stylesheet" href="<?php echo $basePath; ?>/assets/css/tailwind.css?v=<?php echo rawurlencode((string) $tailwindCssVersion); ?>">
 
   <style>
     .animate-slide-up { animation: slideUp .6s ease-out forwards; opacity: 0; }
@@ -107,7 +123,7 @@ $siteNavLinks = [
       <a class="hover:text-primary transition-colors" href="<?php echo $basePath; ?>/">Home</a>
       <a class="hover:text-primary transition-colors" href="<?php echo $basePath; ?>/pages/products/shop?category=all">Belanja</a>
       <a class="hover:text-primary transition-colors" href="<?php echo $basePath; ?>/pages/blog">Blog</a>
-      <a class="hover:text-primary transition-colors" href="https://wa.me/+62882007085761">Konsultasi</a>
+      <a class="hover:text-primary transition-colors" href="https://wa.me/6285947146899">Konsultasi</a>
       <?php if (!$isLoggedIn): ?>
       <a class="hover:text-primary transition-colors" href="<?php echo $loginHref; ?>">Login</a>
       <?php else: ?>
@@ -123,7 +139,11 @@ $siteNavLinks = [
       <?php endif; ?>
     </nav>
 
-	    <div class="flex items-center gap-4">
+	    <div class="flex items-center gap-3 sm:gap-4">
+	      <?php if ($showHeaderCart): ?><a href="<?php echo $basePath; ?>/pages/products/cart" class="relative p-2 text-primary hover:bg-slate-100 rounded-lg" aria-label="Keranjang belanja">
+	        <span class="material-symbols-outlined text-2xl">shopping_cart</span>
+	        <span id="headerCartCount" class="<?= $headerCartCount > 0 ? '' : 'hidden ' ?>absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center"><?= (int) $headerCartCount ?></span>
+	      </a><?php endif; ?>
 		      <div class="hidden sm:flex items-center gap-2 text-xs font-bold">
             <div class="relative">
 		        <button id="siteNavDropdownBtn" type="button" class="bg-primary text-white px-3 py-1.5 flex items-center gap-1 rounded-lg">
@@ -164,7 +184,7 @@ $siteNavLinks = [
     <a href="<?php echo $basePath; ?>/" class="block text-lg font-semibold hover:text-primary">Home</a>
     <a href="<?php echo $basePath; ?>/pages/products/shop?category=all" class="block text-lg font-semibold hover:text-primary">Belanja</a>
     <a href="<?php echo $basePath; ?>/pages/blog" class="block text-lg font-semibold hover:text-primary">Blog</a>
-    <a href="https://wa.me/+62882007085761" class="block text-lg font-semibold hover:text-primary">Konsultasi</a>
+    <a href="https://wa.me/6285947146899" class="block text-lg font-semibold hover:text-primary">Konsultasi</a>
     <?php if (!$isLoggedIn): ?>
     <a href="<?php echo $loginHref; ?>" class="block text-lg font-semibold hover:text-primary">Login</a>
     <?php else: ?>
@@ -224,5 +244,3 @@ $siteNavLinks = [
       });
 	  });
 	</script>
-
-

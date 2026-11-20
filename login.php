@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/admin/inc/bootstrap.php';
+require_once __DIR__ . '/inc/account_ui.php';
 
 if (admin_current_user() !== null) {
     header('Location: ' . admin_default_home_for_current_user());
@@ -165,6 +166,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
+$accountFlow = account_ui_flow_state([
+    'flow' => $activeTab === 'register' ? ($registerRequestId > 0 ? 'register_otp' : 'register') : ($activeTab === 'forgot' ? ($forgotRequestId > 0 ? 'forgot_otp' : 'forgot') : 'login'),
+    'register_request_id' => $registerRequestId,
+    'forgot_request_id' => $forgotRequestId,
+]);
 ?>
 <!doctype html>
 <html lang="id">
@@ -177,35 +183,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="<?= admin_e(admin_url('/assets/css/tailwind.css')) ?>">
 </head>
-<body class="min-h-screen bg-slate-950 font-sans text-slate-900">
+<body class="min-h-screen bg-panel font-sans text-slate-900">
   <div class="relative min-h-screen overflow-hidden">
-    <div class="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(14,165,233,0.32),transparent_45%),radial-gradient(circle_at_80%_10%,rgba(168,85,247,0.28),transparent_35%),radial-gradient(circle_at_50%_100%,rgba(34,197,94,0.22),transparent_45%)]"></div>
-    <div class="absolute inset-0 bg-gradient-to-br from-slate-900 via-slate-950 to-black"></div>
+    <div class="absolute inset-0 bg-[radial-gradient(circle_at_15%_20%,rgba(24,196,245,0.30),transparent_42%),radial-gradient(circle_at_90%_5%,rgba(8,104,232,0.28),transparent_35%)]"></div>
+    <div class="absolute inset-0 bg-gradient-to-br from-panel via-[#07194b] to-slate-950"></div>
 
     <div class="relative min-h-screen grid lg:grid-cols-2 gap-6 p-4 sm:p-8">
       <section class="hidden lg:flex rounded-3xl border border-white/10 bg-white/5 backdrop-blur-sm p-12 text-white items-end">
         <div>
-          <p class="inline-flex items-center rounded-full border border-white/20 px-4 py-1 text-xs font-semibold tracking-wide uppercase">InoSakti Unified Portal</p>
-          <h1 class="mt-4 font-space-grotesk text-5xl font-bold leading-tight">One Portal.<br>All Access.</h1>
-          <p class="mt-5 text-slate-200 max-w-lg">Admin, instructor, employee, dan student masuk dari portal yang sama. Registrasi mandiri hanya untuk student dengan verifikasi OTP email.</p>
+          <img src="<?= admin_e(admin_url('/assets/img/logo_inosakti.png')) ?>" alt="InoSakti" class="h-16 w-36 rounded-2xl bg-white object-contain p-2">
+          <p class="mt-8 inline-flex items-center rounded-full border border-white/20 px-4 py-1 text-xs font-semibold tracking-wide uppercase">Portal Terpadu InoSakti</p>
+          <h1 class="mt-4 font-space-grotesk text-5xl font-bold leading-tight">Belajar dan bekerja<br>dalam satu akun.</h1>
+          <p class="mt-5 text-slate-200 max-w-lg">Masuk sebagai admin, pengajar, karyawan, atau peserta. Pendaftaran mandiri tersedia untuk peserta dengan verifikasi OTP email.</p>
         </div>
       </section>
 
       <section class="flex items-center justify-center">
-        <div class="w-full max-w-xl rounded-3xl bg-white p-6 sm:p-8 shadow-panel border border-slate-100">
+        <div class="account-card w-full max-w-xl">
           <div class="mb-6">
-            <h2 class="text-3xl font-space-grotesk font-bold text-slate-900">Portal Akun</h2>
-            <p class="text-sm text-slate-500 mt-1">Login, daftar student, dan reset password dalam satu halaman aman.</p>
+            <p class="text-xs font-extrabold uppercase tracking-[.18em] text-brand">Portal Akun</p>
+            <h2 class="mt-1 text-3xl font-space-grotesk font-bold text-slate-900"><?= admin_e(account_ui_flow_label($accountFlow['flow'])) ?></h2>
+            <p class="text-sm text-slate-500 mt-1">Satu akun aman untuk seluruh layanan InoSakti.</p>
           </div>
 
           <?php if ($error !== ''): ?>
-            <div class="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+            <div role="alert" tabindex="-1" id="accountError" class="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">
               <?= admin_e($error) ?>
             </div>
           <?php endif; ?>
 
           <?php if ($success !== ''): ?>
-            <div class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+            <div aria-live="polite" class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">
               <?= admin_e($success) ?>
             </div>
           <?php endif; ?>
@@ -240,11 +248,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <div class="flex items-center justify-between text-sm">
                   <label class="inline-flex items-center gap-2 text-slate-600">
                     <input type="checkbox" name="remember_me" value="1" class="rounded border-slate-300">
-                    Remember me (30 hari)
+                    Tetap masuk selama 30 hari
                   </label>
                   <label class="inline-flex items-center gap-2 text-slate-600">
                     <input type="checkbox" data-toggle-password="loginPassword" class="rounded border-slate-300">
-                    Show password
+                    Tampilkan password
                   </label>
                 </div>
                 <button type="submit" class="w-full rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold py-2.5 transition-colors">
@@ -257,7 +265,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
               <div class="rounded-xl border border-sky-100 bg-sky-50 px-4 py-3 text-sm text-sky-800">
                 Pendaftaran mandiri hanya untuk role <strong>student</strong>. Role employee/blogger/admin/teacher diatur dari admin panel.
               </div>
-              <form method="post" class="space-y-4" autocomplete="off">
+              <form method="post" class="space-y-4 <?= $registerRequestId > 0 ? 'hidden' : '' ?>" autocomplete="off">
                 <input type="hidden" name="csrf_token" value="<?= admin_e(admin_csrf_token()) ?>">
                 <input type="hidden" name="action" value="register_request_otp">
                 <input type="hidden" name="active_tab" value="register">
@@ -282,14 +290,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </div>
                 <label class="inline-flex items-center gap-2 text-sm text-slate-600">
                   <input type="checkbox" data-toggle-password-group="registerPassword,registerConfirmPassword" class="rounded border-slate-300">
-                  Show password
+                  Tampilkan password
                 </label>
                 <button id="registerOtpBtn" type="submit" class="w-full rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-bold py-2.5 transition-colors">
                   Kirim OTP Pendaftaran
                 </button>
               </form>
 
-              <form method="post" class="space-y-4 border-t border-slate-200 pt-5" autocomplete="off">
+              <?php if ($registerRequestId > 0): ?><div class="rounded-xl bg-blue-50 p-4 text-sm text-blue-800">Masukkan kode 6 digit yang dikirim ke <strong><?= admin_e(account_ui_mask_email($registerEmail)) ?></strong>.</div><?php endif; ?>
+              <form method="post" class="space-y-4 <?= $registerRequestId > 0 ? '' : 'hidden' ?>" autocomplete="off">
                 <input type="hidden" name="csrf_token" value="<?= admin_e(admin_csrf_token()) ?>">
                 <input type="hidden" name="action" value="register_verify_otp">
                 <input type="hidden" name="active_tab" value="register">
@@ -306,16 +315,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <?php endif; ?>
                 <label class="inline-flex items-center gap-2 text-sm text-slate-600">
                   <input type="checkbox" name="remember_me_after_register" value="1" class="rounded border-slate-300">
-                  Remember me setelah akun dibuat
+                  Tetap masuk setelah akun dibuat
                 </label>
                 <button type="submit" class="w-full rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-2.5 transition-colors">
                   Verifikasi OTP & Buat Akun
                 </button>
+                <button type="button" data-reset-flow="register" class="min-h-11 w-full rounded-xl border border-slate-300 font-bold text-slate-700">Kembali ubah data</button>
               </form>
             </section>
 
             <section data-tab-panel="forgot" class="tab-panel hidden space-y-5">
-              <form method="post" class="space-y-4" autocomplete="off">
+              <form method="post" class="space-y-4 <?= $forgotRequestId > 0 ? 'hidden' : '' ?>" autocomplete="off">
                 <input type="hidden" name="csrf_token" value="<?= admin_e(admin_csrf_token()) ?>">
                 <input type="hidden" name="action" value="forgot_request_otp">
                 <input type="hidden" name="active_tab" value="forgot">
@@ -328,7 +338,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </button>
               </form>
 
-              <form method="post" class="space-y-4 border-t border-slate-200 pt-5" autocomplete="off">
+              <?php if ($forgotRequestId > 0): ?><div class="rounded-xl bg-blue-50 p-4 text-sm text-blue-800">Masukkan kode 6 digit yang dikirim ke <strong><?= admin_e(account_ui_mask_email($forgotEmail)) ?></strong>.</div><?php endif; ?>
+              <form method="post" class="space-y-4 <?= $forgotRequestId > 0 ? '' : 'hidden' ?>" autocomplete="off">
                 <input type="hidden" name="csrf_token" value="<?= admin_e(admin_csrf_token()) ?>">
                 <input type="hidden" name="action" value="forgot_verify_otp">
                 <input type="hidden" name="active_tab" value="forgot">
@@ -355,11 +366,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </div>
                 <label class="inline-flex items-center gap-2 text-sm text-slate-600">
                   <input type="checkbox" data-toggle-password-group="forgotPassword,forgotConfirmPassword" class="rounded border-slate-300">
-                  Show password
+                  Tampilkan password
                 </label>
                 <button type="submit" class="w-full rounded-xl bg-violet-700 hover:bg-violet-800 text-white font-bold py-2.5 transition-colors">
                   Verifikasi OTP & Simpan Password Baru
                 </button>
+                <button type="button" data-reset-flow="forgot" class="min-h-11 w-full rounded-xl border border-slate-300 font-bold text-slate-700">Kembali ubah data</button>
               </form>
             </section>
           </div>
@@ -372,6 +384,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     (function () {
       const activeTab = <?= json_encode($activeTab, JSON_UNESCAPED_SLASHES) ?>;
       const otpCooldownFlow = <?= json_encode($otpCooldownFlow, JSON_UNESCAPED_SLASHES) ?>;
+      document.getElementById('accountError')?.focus();
       const tabs = ['login', 'register', 'forgot'];
       const btns = Array.from(document.querySelectorAll('[data-tab-btn]'));
       const panels = Array.from(document.querySelectorAll('[data-tab-panel]'));
@@ -428,6 +441,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
               inputEl.type = el.checked ? 'text' : 'password';
             }
           });
+        });
+      });
+
+      document.querySelectorAll('[data-reset-flow]').forEach((button) => {
+        button.addEventListener('click', () => {
+          const flow = button.getAttribute('data-reset-flow');
+          const panel = document.querySelector('[data-tab-panel="' + flow + '"]');
+          if (!panel) return;
+          panel.querySelectorAll('form').forEach((form) => {
+            const action = form.querySelector('[name="action"]')?.value || '';
+            form.classList.toggle('hidden', action.includes('verify'));
+          });
+          panel.querySelectorAll('.bg-blue-50').forEach((notice) => notice.classList.add('hidden'));
         });
       });
 

@@ -1,85 +1,19 @@
 <?php
 declare(strict_types=1);
-require_once __DIR__ . '/admin/inc/bootstrap.php';
-if (admin_current_user() === null) {
-    header('Location: ' . admin_url('/login'));
-    exit;
-}
-
-$user = admin_current_user();
-$roles = admin_user_roles();
-$hasAdmin = admin_can_access_admin_panel();
-$isInstructor = in_array('instructor', $roles, true);
-$isEmployee = in_array('employee', $roles, true) || in_array('hr_admin', $roles, true);
-$isStudent = in_array('student', $roles, true);
+require_once __DIR__.'/admin/inc/bootstrap.php';
+require_once __DIR__.'/admin/inc/ui.php';
+require_once __DIR__.'/inc/portal_dashboard.php';
+if(admin_current_user()===null){header('Location: '.admin_url('/login'));exit;}
+$user=admin_current_user();$roles=admin_user_roles();$actions=portal_dashboard_actions($roles);
+$courses=portal_dashboard_courses(admin_db(),(string)($user['email']??''));
+$activeCourses=array_values(array_filter($courses,static fn($row)=>$row['status']==='active'));
+$completedCourses=array_values(array_filter($courses,static fn($row)=>$row['status']==='completed'));
 ?>
-<!doctype html>
-<html lang="id">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Portal Akun | InoSakti</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="<?= admin_e(admin_url('/assets/css/tailwind.css')) ?>">
-</head>
-<body class="min-h-screen bg-slate-100 font-sans text-slate-900">
-  <header class="bg-white border-b border-slate-200">
-    <div class="max-w-6xl mx-auto px-5 py-4 flex items-center justify-between">
-      <div>
-        <div class="text-xs uppercase tracking-widest text-slate-500 font-bold">InoSakti Account Portal</div>
-        <h1 class="text-xl font-extrabold">Halo, <?= admin_e((string) ($user['name'] ?? 'User')) ?></h1>
-      </div>
-      <a href="<?= admin_e(admin_url('/logout')) ?>" class="text-sm font-semibold text-blue-800 hover:underline">Logout</a>
-    </div>
-  </header>
-
-  <main class="max-w-6xl mx-auto px-5 py-8">
-    <div class="mb-5 text-sm text-slate-600">
-      Role aktif: <span class="font-semibold"><?= admin_e(implode(', ', $roles ?: ['unassigned'])) ?></span>
-    </div>
-
-    <div class="grid md:grid-cols-2 xl:grid-cols-4 gap-4">
-      <?php if ($hasAdmin): ?>
-      <a href="<?= admin_e(admin_url('/admin/')) ?>" class="bg-white border border-slate-200 rounded-2xl p-5 hover:border-blue-300 hover:shadow-sm transition">
-        <div class="text-sm text-slate-500">Admin</div>
-        <div class="text-lg font-extrabold mt-1">Admin Dashboard</div>
-        <p class="text-sm text-slate-600 mt-2">Kelola CMS, kursus, order, user, dan analytics operasional.</p>
-      </a>
-      <?php endif; ?>
-
-      <?php if ($isInstructor): ?>
-      <a href="<?= admin_e(admin_url('/pages/learning')) ?>" class="bg-white border border-slate-200 rounded-2xl p-5 hover:border-blue-300 hover:shadow-sm transition">
-        <div class="text-sm text-slate-500">Instructor</div>
-        <div class="text-lg font-extrabold mt-1">Instructor Area</div>
-        <p class="text-sm text-slate-600 mt-2">Akses area pembelajaran dan konten instruktur.</p>
-      </a>
-      <?php endif; ?>
-
-      <?php if ($isEmployee): ?>
-      <a href="<?= admin_e(admin_url('/pages/company/about')) ?>" class="bg-white border border-slate-200 rounded-2xl p-5 hover:border-blue-300 hover:shadow-sm transition">
-        <div class="text-sm text-slate-500">Employee</div>
-        <div class="text-lg font-extrabold mt-1">Employee Area</div>
-        <p class="text-sm text-slate-600 mt-2">Akses informasi internal perusahaan dan operasional tim.</p>
-      </a>
-      <?php endif; ?>
-
-      <?php if ($isStudent): ?>
-      <a href="<?= admin_e(admin_url('/pages/learning')) ?>" class="bg-white border border-slate-200 rounded-2xl p-5 hover:border-blue-300 hover:shadow-sm transition">
-        <div class="text-sm text-slate-500">Student</div>
-        <div class="text-lg font-extrabold mt-1">Student Area</div>
-        <p class="text-sm text-slate-600 mt-2">Masuk ke area pembelajaran, progres, dan materi kursus.</p>
-      </a>
-      <?php endif; ?>
-    </div>
-
-    <?php if (!$hasAdmin && !$isInstructor && !$isEmployee && !$isStudent): ?>
-      <div class="mt-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-        Akun Anda belum memiliki role operasional. Hubungi Super Admin untuk assignment role.
-      </div>
-    <?php endif; ?>
-  </main>
-</body>
-</html>
-
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Portal Akun | InoSakti</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="<?= admin_e(admin_url('/assets/css/tailwind.css')) ?>"></head>
+<body class="min-h-screen bg-slate-50 font-sans text-slate-900"><header class="border-b border-white/10 bg-panel text-white"><div class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-4"><a href="<?= admin_e(admin_url('/')) ?>" class="flex items-center gap-3"><img src="<?= admin_e(admin_url('/assets/img/logo_inosakti.png')) ?>" alt="InoSakti" class="h-11 w-24 rounded-lg bg-white object-contain p-1"><span class="hidden font-extrabold sm:inline">Portal Akun</span></a><a href="<?= admin_e(admin_url('/logout')) ?>" class="inline-flex min-h-11 items-center rounded-xl px-4 text-sm font-bold text-blue-100 hover:bg-white/10">Keluar</a></div></header>
+<main class="mx-auto max-w-7xl px-5 py-8 sm:py-12">
+  <section class="rounded-3xl bg-gradient-to-br from-panel to-brand p-6 text-white shadow-xl sm:p-9"><p class="text-xs font-extrabold uppercase tracking-[.18em] text-cyan-200">Selamat datang</p><h1 class="mt-2 text-3xl font-extrabold sm:text-4xl">Halo, <?= admin_e((string)($user['name']??'Pengguna')) ?></h1><p class="mt-3 max-w-2xl text-sm leading-6 text-blue-100">Lanjutkan pekerjaan atau pembelajaran Anda dari satu tempat.</p><div class="mt-5 flex flex-wrap gap-2"><?php foreach($roles?:['belum memiliki peran'] as $role): ?><span class="rounded-full bg-white/10 px-3 py-1 text-xs font-bold"><?= admin_e(admin_ui_status_label((string)$role)) ?></span><?php endforeach; ?></div></section>
+  <?php if($activeCourses): ?><section class="mt-8"><div class="mb-4 flex items-end justify-between"><div><p class="text-xs font-extrabold uppercase tracking-wider text-brand">Tindakan berikutnya</p><h2 class="text-2xl font-extrabold">Lanjutkan pembelajaran</h2></div><a href="<?= admin_e(admin_url('/pages/learning')) ?>" class="text-sm font-bold text-brand">Semua kursus</a></div><div class="grid gap-4 lg:grid-cols-2"><?php foreach($activeCourses as $course): $progress=$course['progress']; ?><article class="entity-card"><div class="flex items-start justify-between gap-4"><div><h3 class="font-extrabold"><?= admin_e((string)$course['title']) ?></h3><p class="mt-1 text-sm text-slate-500"><?= admin_e($progress['label']) ?> · <?= $progress['completed_lessons'] ?>/<?= $progress['total_lessons'] ?> materi</p></div><strong class="text-brand"><?= $progress['percent'] ?>%</strong></div><div class="mt-4 h-2 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full bg-brand" style="width:<?= $progress['percent'] ?>%"></div></div><a class="admin-button-primary mt-5" href="<?= admin_e(admin_url('/pages/learning/course?slug='.urlencode((string)$course['slug']))) ?>">Lanjutkan kursus</a></article><?php endforeach; ?></div></section><?php elseif(in_array('student',$roles,true)): ?><section class="mt-8"><?php admin_ui_empty_state(['icon'=>'school','title'=>'Belum ada kursus aktif','description'=>'Jelajahi kursus yang tersedia untuk mulai belajar.','action_label'=>'Lihat kursus','action_href'=>admin_url('/pages/learning')]); ?></section><?php endif; ?>
+  <section class="mt-8"><h2 class="mb-4 text-xl font-extrabold">Akses Anda</h2><div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"><?php foreach($actions as $action): ?><a href="<?= admin_e(admin_url($action['href'])) ?>" class="entity-card group"><span class="material-symbols-outlined text-3xl text-brand"><?= admin_e($action['icon']) ?></span><h3 class="mt-4 font-extrabold group-hover:text-brand"><?= admin_e($action['label']) ?></h3><p class="mt-1 text-sm leading-6 text-slate-500"><?= admin_e($action['description']) ?></p></a><?php endforeach; ?></div><?php if(!$actions): ?><div class="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">Akun Anda belum memiliki akses operasional. Hubungi administrator.</div><?php endif; ?></section>
+  <?php if($completedCourses): ?><section class="mt-8"><h2 class="mb-4 text-xl font-extrabold">Kursus selesai</h2><div class="grid gap-3 sm:grid-cols-2"><?php foreach($completedCourses as $course): ?><div class="entity-card flex items-center justify-between gap-3"><div><strong><?= admin_e($course['title']) ?></strong><p class="text-xs text-slate-500">Selesai <?= admin_e((string)($course['completed_at']??'')) ?></p></div><span class="material-symbols-outlined text-emerald-600">verified</span></div><?php endforeach; ?></div></section><?php endif; ?>
+</main></body></html>

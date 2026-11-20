@@ -23,6 +23,15 @@ function learning_db(): ?mysqli
     return $db;
 }
 
+function learning_asset_url(string $value, string $basePath = ''): string
+{
+    $value = trim($value);
+    if ($value === '' || preg_match('/^https?:\/\//i', $value)) return $value;
+    $path = '/' . ltrim($value, '/');
+    $path = preg_replace('#^/inosakti\.com(?=/assets/)#', '', $path) ?: $path;
+    return rtrim($basePath, '/') . $path;
+}
+
 function learning_table_exists(string $table): bool
 {
     static $cache = [];

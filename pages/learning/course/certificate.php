@@ -48,7 +48,7 @@ include __DIR__.'/../../../inc/header.php';
   </div>
 
   <div class="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
-    <button class="px-6 py-3 bg-blue-800 text-white rounded-xl font-semibold inline-flex items-center justify-center gap-2">
+    <button type="button" onclick="window.print()" class="min-h-11 px-6 py-3 bg-blue-800 text-white rounded-xl font-semibold inline-flex items-center justify-center gap-2">
       <span class="material-symbols-outlined text-base">download</span>
       Download Certificate
     </button>

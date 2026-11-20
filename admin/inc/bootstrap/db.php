@@ -10,13 +10,18 @@ function admin_db(): mysqli
         return $db;
     }
 
-    $db = @new mysqli(
-        (string) ($dbConfig['host'] ?? 'localhost'),
-        (string) ($dbConfig['user'] ?? ''),
-        (string) ($dbConfig['pass'] ?? ''),
-        (string) ($dbConfig['name'] ?? ''),
-        (int) ($dbConfig['port'] ?? 3306)
-    );
+    try {
+        $db = new mysqli(
+            (string) ($dbConfig['host'] ?? 'localhost'),
+            (string) ($dbConfig['user'] ?? ''),
+            (string) ($dbConfig['pass'] ?? ''),
+            (string) ($dbConfig['name'] ?? ''),
+            (int) ($dbConfig['port'] ?? 3306)
+        );
+    } catch (mysqli_sql_exception) {
+        http_response_code(500);
+        exit('Database connection failed.');
+    }
 
     if ($db->connect_errno) {
         http_response_code(500);

@@ -1,5 +1,10 @@
 .env
-database/*.sql
+.env.docker
+
+# Production database exports contain private data.
+database/*_core.sql
+database/*.dump.sql
+database/backups/
 
 # Private operational notes and credentials
 README.private.md
@@ -15,3 +20,6 @@ CHANGELOG.md
 
 # Node.js
 node_modules/
+
+# Local visual brainstorming sessions
+.superpowers/

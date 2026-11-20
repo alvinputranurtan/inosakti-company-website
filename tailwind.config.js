@@ -18,8 +18,9 @@ module.exports = {
         'background-light': '#f8fafc',
         'background-dark': '#020617',
         ink: '#0f172a',
-        panel: '#102248',
-        brand: '#1e40af',
+        panel: '#06133F',
+        brand: '#0868E8',
+        cyan: '#18C4F5',
         skyline: '#e2ebff',
       },
       fontFamily: {

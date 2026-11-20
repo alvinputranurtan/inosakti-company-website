@@ -1,5 +1,11 @@
     <script>
     (() => {
+      const form=document.getElementById('courseEditorForm');const state=document.getElementById('courseSaveState');if(!form||!state)return;let dirty=false;
+      form.addEventListener('input',()=>{dirty=true;state.innerHTML='<span class="material-symbols-outlined text-base">edit</span>Belum disimpan';state.classList.add('bg-amber-50','text-amber-800');});
+      form.addEventListener('submit',()=>{dirty=false;state.innerHTML='<span class="material-symbols-outlined text-base">sync</span>Menyimpan…';});
+      window.addEventListener('beforeunload',(event)=>{if(!dirty)return;event.preventDefault();event.returnValue='';});
+    })();
+    (() => {
       const sectionSelect = document.getElementById('editSectionSelect');
       if (!sectionSelect) return;
       sectionSelect.addEventListener('change', () => {
@@ -24,9 +30,10 @@
       openButton.addEventListener('click', () => {
         const title = (openButton.getAttribute('data-chapter-title') || '').trim();
         const suffix = title !== '' ? (' "' + title + '"') : '';
-        message.textContent = 'apakah benar anda ingin menghapus chapter' + suffix + '?';
+        message.textContent = 'Chapter' + suffix + ' dan seluruh modul di dalamnya akan dihapus permanen.';
         modal.classList.remove('hidden');
         modal.classList.add('flex');
+        modal.querySelector('[tabindex="-1"]')?.focus();
       });
 
       cancelButton.addEventListener('click', () => {
@@ -51,9 +58,10 @@
       openButton.addEventListener('click', () => {
         const title = (openButton.getAttribute('data-module-title') || '').trim();
         const suffix = title !== '' ? (' "' + title + '"') : '';
-        message.textContent = 'apakah benar anda ingin menghapus modul' + suffix + '?';
+        message.textContent = 'Modul' + suffix + ' dan seluruh konten materi di dalamnya akan dihapus permanen.';
         modal.classList.remove('hidden');
         modal.classList.add('flex');
+        modal.querySelector('[tabindex="-1"]')?.focus();
       });
 
       cancelButton.addEventListener('click', () => {
@@ -68,6 +76,7 @@
         }
       });
     })();
+    document.addEventListener('keydown',(event)=>{if(event.key!=='Escape')return;['deleteChapterModal','deleteModuleModal'].forEach((id)=>{const modal=document.getElementById(id);if(modal&&!modal.classList.contains('hidden')){modal.classList.add('hidden');modal.classList.remove('flex');}});});
     (() => {
       const kindSelect = document.getElementById('moduleKindSelect');
       const kindBtn = document.getElementById('moduleKindChangeBtn');

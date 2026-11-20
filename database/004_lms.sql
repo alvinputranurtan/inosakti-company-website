@@ -1,0 +1,184 @@
+CREATE TABLE IF NOT EXISTS course_categories (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  slug VARCHAR(191) NOT NULL UNIQUE,
+  name VARCHAR(120) NOT NULL,
+  created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS instructors (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  employee_id BIGINT UNSIGNED NULL,
+  display_name VARCHAR(150) NOT NULL,
+  bio TEXT NULL,
+  expertise VARCHAR(255) NULL,
+  created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_instructors_employee_id (employee_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS courses (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  category_id BIGINT UNSIGNED NULL,
+  instructor_id BIGINT UNSIGNED NULL,
+  level ENUM('beginner','intermediate','advanced') NOT NULL DEFAULT 'beginner',
+  price DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  status ENUM('draft','published','archived') NOT NULL DEFAULT 'draft',
+  featured_image VARCHAR(255) NULL,
+  published_at DATETIME NULL,
+  deleted_at DATETIME NULL,
+  created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_courses_category
+    FOREIGN KEY (category_id) REFERENCES course_categories(id)
+    ON DELETE SET NULL,
+  CONSTRAINT fk_courses_instructor
+    FOREIGN KEY (instructor_id) REFERENCES instructors(id)
+    ON DELETE SET NULL,
+  INDEX idx_courses_status (status, published_at),
+  INDEX idx_courses_deleted_at (deleted_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS course_translations (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  course_id BIGINT UNSIGNED NOT NULL,
+  language_id BIGINT UNSIGNED NOT NULL,
+  slug VARCHAR(191) NOT NULL,
+  title VARCHAR(255) NOT NULL,
+  short_description TEXT NULL,
+  full_description MEDIUMTEXT NULL,
+  seo_title VARCHAR(255) NULL,
+  seo_description VARCHAR(255) NULL,
+  created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_course_translations_course
+    FOREIGN KEY (course_id) REFERENCES courses(id)
+    ON DELETE CASCADE,
+  CONSTRAINT fk_course_translations_language
+    FOREIGN KEY (language_id) REFERENCES languages(id)
+    ON DELETE CASCADE,
+  UNIQUE KEY uq_course_language (course_id, language_id),
+  UNIQUE KEY uq_course_slug_per_language (language_id, slug)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS course_modules (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  course_id BIGINT UNSIGNED NOT NULL,
+  module_order INT UNSIGNED NOT NULL DEFAULT 1,
+  title VARCHAR(255) NOT NULL,
+  created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_course_modules_course
+    FOREIGN KEY (course_id) REFERENCES courses(id)
+    ON DELETE CASCADE,
+  UNIQUE KEY uq_module_order_per_course (course_id, module_order)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS course_lessons (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  module_id BIGINT UNSIGNED NOT NULL,
+  lesson_order INT UNSIGNED NOT NULL DEFAULT 1,
+  title VARCHAR(255) NOT NULL,
+  lesson_type ENUM('video','article','file','quiz') NOT NULL DEFAULT 'video',
+  content_url VARCHAR(255) NULL,
+  content_body MEDIUMTEXT NULL,
+  duration_seconds INT UNSIGNED NULL,
+  is_preview TINYINT(1) NOT NULL DEFAULT 0,
+  created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_course_lessons_module
+    FOREIGN KEY (module_id) REFERENCES course_modules(id)
+    ON DELETE CASCADE,
+  UNIQUE KEY uq_lesson_order_per_module (module_id, lesson_order)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS enrollments (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  course_id BIGINT UNSIGNED NOT NULL,
+  learner_name VARCHAR(150) NOT NULL,
+  learner_email VARCHAR(191) NOT NULL,
+  enrolled_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  status ENUM('active','completed','cancelled') NOT NULL DEFAULT 'active',
+  completed_at DATETIME NULL,
+  created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_enrollments_course
+    FOREIGN KEY (course_id) REFERENCES courses(id)
+    ON DELETE CASCADE,
+  UNIQUE KEY uq_enrollment_course_email (course_id, learner_email),
+  INDEX idx_enrollments_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS lesson_progress (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  enrollment_id BIGINT UNSIGNED NOT NULL,
+  lesson_id BIGINT UNSIGNED NOT NULL,
+  progress_percent TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  is_completed TINYINT(1) NOT NULL DEFAULT 0,
+  completed_at DATETIME NULL,
+  created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_lesson_progress_enrollment
+    FOREIGN KEY (enrollment_id) REFERENCES enrollments(id)
+    ON DELETE CASCADE,
+  CONSTRAINT fk_lesson_progress_lesson
+    FOREIGN KEY (lesson_id) REFERENCES course_lessons(id)
+    ON DELETE CASCADE,
+  UNIQUE KEY uq_enrollment_lesson (enrollment_id, lesson_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS quizzes (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  lesson_id BIGINT UNSIGNED NOT NULL,
+  pass_score INT UNSIGNED NOT NULL DEFAULT 70,
+  created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_quizzes_lesson
+    FOREIGN KEY (lesson_id) REFERENCES course_lessons(id)
+    ON DELETE CASCADE,
+  UNIQUE KEY uq_quiz_lesson (lesson_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS quiz_questions (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  quiz_id BIGINT UNSIGNED NOT NULL,
+  question_text TEXT NOT NULL,
+  question_order INT UNSIGNED NOT NULL DEFAULT 1,
+  options_json JSON NOT NULL,
+  correct_answer VARCHAR(255) NOT NULL,
+  created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_quiz_questions_quiz
+    FOREIGN KEY (quiz_id) REFERENCES quizzes(id)
+    ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS quiz_attempts (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  quiz_id BIGINT UNSIGNED NOT NULL,
+  enrollment_id BIGINT UNSIGNED NOT NULL,
+  score INT UNSIGNED NOT NULL DEFAULT 0,
+  is_passed TINYINT(1) NOT NULL DEFAULT 0,
+  attempted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_quiz_attempts_quiz
+    FOREIGN KEY (quiz_id) REFERENCES quizzes(id)
+    ON DELETE CASCADE,
+  CONSTRAINT fk_quiz_attempts_enrollment
+    FOREIGN KEY (enrollment_id) REFERENCES enrollments(id)
+    ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS certificates (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  enrollment_id BIGINT UNSIGNED NOT NULL UNIQUE,
+  certificate_no VARCHAR(100) NOT NULL UNIQUE,
+  issued_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  file_path VARCHAR(255) NULL,
+  created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_certificates_enrollment
+    FOREIGN KEY (enrollment_id) REFERENCES enrollments(id)
+    ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -19,7 +19,7 @@ include __DIR__.'/../../../inc/header.php';
 <main class="max-w-4xl mx-auto px-6 py-28">
   <div class="bg-white border border-slate-200 rounded-2xl p-8">
     <?php if ($activeQuestion): ?>
-      <div class="text-sm font-bold text-accent uppercase tracking-widest mb-2">Question <?php echo $activeIndex; ?> of <?php echo count($questions); ?></div>
+      <div class="text-sm font-bold text-accent uppercase tracking-widest mb-2">Pertanyaan <?php echo $activeIndex; ?> dari <?php echo count($questions); ?></div>
       <h1 class="text-xl font-bold mb-2"><?php echo htmlspecialchars((string) ($assessment['title'] ?? 'Quiz')); ?></h1>
       <p class="text-sm text-slate-500 mb-6"><?php echo htmlspecialchars((string) ($assessment['instruction_text'] ?? '')); ?></p>
       <h2 class="text-lg font-semibold mb-4"><?php echo htmlspecialchars((string) ($activeQuestion['question_text'] ?? '')); ?></h2>
@@ -33,7 +33,7 @@ include __DIR__.'/../../../inc/header.php';
         <div class="pt-4 flex justify-between">
           <a href="<?php echo $basePath; ?>/pages/learning/course/classroom?slug=<?php echo urlencode((string) ($course['slug'] ?? 'basic-iot-esp32')); ?>" class="px-4 py-2 text-sm font-semibold text-slate-600">Kembali</a>
           <?php if ($activeIndex < count($questions)): ?>
-            <a href="<?php echo $basePath; ?>/pages/learning/course/quiz?slug=<?php echo urlencode((string) ($course['slug'] ?? 'basic-iot-esp32')); ?>&q=<?php echo $activeIndex + 1; ?>" class="px-5 py-2 bg-blue-800 text-white rounded-lg text-sm font-semibold">Submit & Next</a>
+            <a href="<?php echo $basePath; ?>/pages/learning/course/quiz?slug=<?php echo urlencode((string) ($course['slug'] ?? 'basic-iot-esp32')); ?>&q=<?php echo $activeIndex + 1; ?>" class="px-5 py-2 bg-blue-800 text-white rounded-lg text-sm font-semibold">Simpan dan lanjut</a>
           <?php else: ?>
             <a href="<?php echo $basePath; ?>/pages/learning/course/exam?slug=<?php echo urlencode((string) ($course['slug'] ?? 'basic-iot-esp32')); ?>" class="px-5 py-2 bg-blue-800 text-white rounded-lg text-sm font-semibold">Lanjut Final Test</a>
           <?php endif; ?>

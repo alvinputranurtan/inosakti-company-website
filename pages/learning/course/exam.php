@@ -20,7 +20,7 @@ include __DIR__.'/../../../inc/header.php';
   <div class="grid lg:grid-cols-[1fr_320px] gap-6">
     <section class="bg-white border border-slate-200 rounded-2xl p-8">
       <?php if ($activeQuestion): ?>
-        <div class="text-xs font-bold uppercase tracking-widest text-accent mb-2">Question <?php echo $activeIndex; ?> of <?php echo count($questions); ?></div>
+        <div class="text-xs font-bold uppercase tracking-widest text-accent mb-2">Pertanyaan <?php echo $activeIndex; ?> dari <?php echo count($questions); ?></div>
         <h1 class="text-xl font-bold mb-2"><?php echo htmlspecialchars((string) ($assessment['title'] ?? 'Final Test')); ?></h1>
         <p class="text-sm text-slate-500 mb-6"><?php echo htmlspecialchars((string) ($assessment['instruction_text'] ?? '')); ?></p>
         <h2 class="text-lg font-semibold mb-4"><?php echo htmlspecialchars((string) ($activeQuestion['question_text'] ?? '')); ?></h2>
@@ -35,12 +35,12 @@ include __DIR__.'/../../../inc/header.php';
         </div>
         <div class="mt-8 flex justify-between">
           <?php if ($activeIndex > 1): ?>
-            <a href="<?php echo $basePath; ?>/pages/learning/course/exam?slug=<?php echo urlencode((string) ($course['slug'] ?? 'basic-iot-esp32')); ?>&q=<?php echo $activeIndex - 1; ?>" class="px-4 py-2 rounded-lg border border-slate-200 font-semibold text-sm">Previous</a>
+            <a href="<?php echo $basePath; ?>/pages/learning/course/exam?slug=<?php echo urlencode((string) ($course['slug'] ?? 'basic-iot-esp32')); ?>&q=<?php echo $activeIndex - 1; ?>" class="px-4 py-2 rounded-lg border border-slate-200 font-semibold text-sm">Sebelumnya</a>
           <?php else: ?>
             <span></span>
           <?php endif; ?>
           <?php if ($activeIndex < count($questions)): ?>
-            <a href="<?php echo $basePath; ?>/pages/learning/course/exam?slug=<?php echo urlencode((string) ($course['slug'] ?? 'basic-iot-esp32')); ?>&q=<?php echo $activeIndex + 1; ?>" class="px-5 py-2 rounded-lg bg-blue-800 text-white font-semibold text-sm">Save & Next</a>
+            <a href="<?php echo $basePath; ?>/pages/learning/course/exam?slug=<?php echo urlencode((string) ($course['slug'] ?? 'basic-iot-esp32')); ?>&q=<?php echo $activeIndex + 1; ?>" class="px-5 py-2 rounded-lg bg-blue-800 text-white font-semibold text-sm">Simpan dan lanjut</a>
           <?php else: ?>
             <a href="<?php echo $basePath; ?>/pages/learning/course/essay?slug=<?php echo urlencode((string) ($course['slug'] ?? 'basic-iot-esp32')); ?>" class="px-5 py-2 rounded-lg bg-blue-800 text-white font-semibold text-sm">Lanjut Essay</a>
           <?php endif; ?>
@@ -52,7 +52,7 @@ include __DIR__.'/../../../inc/header.php';
       <?php endif; ?>
     </section>
     <aside class="bg-white border border-slate-200 rounded-2xl p-5">
-      <h2 class="font-bold mb-4">Exam Navigation</h2>
+      <h2 class="font-bold mb-4">Navigasi ujian</h2>
       <div class="grid grid-cols-5 gap-2">
         <?php for ($i = 1; $i <= max(1, count($questions)); $i++): ?>
           <a href="<?php echo $basePath; ?>/pages/learning/course/exam?slug=<?php echo urlencode((string) ($course['slug'] ?? 'basic-iot-esp32')); ?>&q=<?php echo $i; ?>" class="h-9 rounded-lg border <?php echo $i === $activeIndex ? 'border-blue-700 text-blue-700' : 'border-slate-200 text-slate-500'; ?> flex items-center justify-center text-xs font-bold">

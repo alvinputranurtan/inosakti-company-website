@@ -1,6 +1,9 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/inc/layout.php';
+require_once __DIR__ . '/inc/product_filters.php';
+require_once dirname(__DIR__) . '/inc/product_pricing.php';
+require_once dirname(__DIR__) . '/inc/product_images.php';
 admin_require_login();
 admin_require_admin_panel_access();
 
@@ -114,6 +117,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $action = (string) ($_POST['action'] ?? '');
+    if ($action === 'save_pricing_setting') {
+        try {
+            $feePercent = product_pricing_parse_optional_price($_POST['shopee_safe_fee_percent'] ?? null);
+            if ($feePercent === null) throw new InvalidArgumentException('Prediksi potongan Shopee wajib diisi.');
+            product_pricing_update_safe_fee(admin_db(), $feePercent);
+            admin_set_flash('success', 'Prediksi potongan Shopee berhasil diperbarui.');
+        } catch (InvalidArgumentException $e) {
+            admin_set_flash('error', $e->getMessage());
+        }
+        header('Location: ' . admin_url('/admin/products'));
+        exit;
+    }
     if ($action === 'save') {
         $id = (int) ($_POST['id'] ?? 0);
         $sku = trim((string) ($_POST['sku'] ?? ''));
@@ -121,7 +136,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $name = trim((string) ($_POST['name'] ?? ''));
         $description = trim((string) ($_POST['description'] ?? ''));
         $fullDescription = trim((string) ($_POST['full_description'] ?? ''));
-        $price = (float) ($_POST['price'] ?? 0);
+        try {
+            $purchasePrice = product_pricing_parse_optional_price($_POST['purchase_price'] ?? null);
+            $webPriceInput = product_pricing_parse_optional_price($_POST['price'] ?? null);
+            $shopeePriceInput = product_pricing_parse_optional_price($_POST['shopee_price'] ?? null);
+            $feePercent = product_pricing_safe_fee(admin_db());
+            $resolvedPrices = product_pricing_resolve_prices($purchasePrice, $webPriceInput, $shopeePriceInput, $feePercent);
+            $price = (float)$resolvedPrices['web_price'];
+        } catch (InvalidArgumentException $e) {
+            admin_set_flash('error', $e->getMessage());
+            header('Location: ' . admin_url('/admin/products'));
+            exit;
+        }
         $stock = (int) ($_POST['stock'] ?? 0);
         $isActive = isset($_POST['is_active']) ? 1 : 0;
         $imageFilenameInput = trim((string) ($_POST['image_filename'] ?? ''));
@@ -202,18 +228,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $imagePaths = $repoNames;
             }
 
+            $uploadedImagePaths = [];
+            $uploadedImageFiles = [];
+            $uploadErrors = [];
             $uploadedMulti = $_FILES['image_files'] ?? null;
             if (is_array($uploadedMulti) && isset($uploadedMulti['name']) && is_array($uploadedMulti['name'])) {
                 $total = count($uploadedMulti['name']);
                 for ($i = 0; $i < $total; $i++) {
                     $err = (int) ($uploadedMulti['error'][$i] ?? UPLOAD_ERR_NO_FILE);
-                    if ($err !== UPLOAD_ERR_OK) {
+                    $originalName = (string) ($uploadedMulti['name'][$i] ?? 'gambar #' . ($i + 1));
+                    if ($err === UPLOAD_ERR_NO_FILE) {
                         continue;
                     }
-                    $originalName = (string) ($uploadedMulti['name'][$i] ?? '');
+                    if ($err !== UPLOAD_ERR_OK) {
+                        $uploadErrors[] = $originalName . ' gagal diunggah (kode ' . $err . ').';
+                        continue;
+                    }
                     $tmpName = (string) ($uploadedMulti['tmp_name'][$i] ?? '');
                     $ext = strtolower((string) pathinfo($originalName, PATHINFO_EXTENSION));
                     if (!product_image_allowed_ext($ext)) {
+                        $uploadErrors[] = $originalName . ' bukan JPG, PNG, atau WebP.';
                         continue;
                     }
                     $baseName = (string) pathinfo($originalName, PATHINFO_FILENAME);
@@ -230,9 +264,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $suffix++;
                     }
                     if (@move_uploaded_file($tmpName, $targetAbs)) {
-                        $imagePaths[] = $productImageDirRel . '/' . $finalFilename;
+                        $uploadedImagePaths[] = $productImageDirRel . '/' . $finalFilename;
+                        $uploadedImageFiles[] = $targetAbs;
+                    } else {
+                        $uploadErrors[] = $originalName . ' tidak dapat disimpan.';
                     }
                 }
+            }
+
+            if ($uploadErrors) {
+                foreach ($uploadedImageFiles as $uploadedFile) if (is_file($uploadedFile)) @unlink($uploadedFile);
+                admin_set_flash('error', 'Upload gambar belum disimpan: ' . implode(' ', $uploadErrors));
+                header('Location: ' . admin_url('/admin/products?form=open'));
+                exit;
             }
 
             $uploaded = $_FILES['image_file'] ?? null;
@@ -263,7 +307,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     header('Location: ' . admin_url('/admin/products'));
                     exit;
                 }
-                $imagePaths[] = $productImageDirRel . '/' . $finalFilename;
+                $uploadedImagePaths[] = $productImageDirRel . '/' . $finalFilename;
             } elseif ($imageFilenameInput !== '' && !empty($imagePaths)) {
                 $typedName = normalize_image_filename($imageFilenameInput);
                 if ($typedName === '') {
@@ -326,6 +370,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $imagePaths[0] = $newPath;
                 }
             }
+
+            $primaryPath = $primaryImageInput !== '' ? $productImageDirRel . '/' . normalize_image_filename($primaryImageInput) : null;
+            $mergedImages = product_image_merge_selection($imagePaths, $uploadedImagePaths, $primaryPath);
+            $imagePaths = $mergedImages['paths'];
 
             if (!empty($imagePaths) && $primaryImageInput !== '') {
                 $primaryName = normalize_image_filename($primaryImageInput);
@@ -479,6 +527,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             admin_set_flash('success', 'Produk baru berhasil ditambahkan.');
         }
 
+        $savedProductId = $id;
+        if ($savedProductId < 1) {
+            $savedStmt = admin_db()->prepare('SELECT id FROM products WHERE sku=? LIMIT 1');
+            $savedStmt->bind_param('s', $sku); $savedStmt->execute();
+            $savedProductId = (int)($savedStmt->get_result()->fetch_assoc()['id'] ?? 0); $savedStmt->close();
+        }
+        product_pricing_persist_product_prices(admin_db(), $savedProductId, $resolvedPrices);
+
         header('Location: ' . admin_url('/admin/products'));
         exit;
     }
@@ -509,55 +565,71 @@ if ($hasCategories) {
 }
 
 $repositoryImages = $hasImagePath ? list_product_images($productImageDirAbs) : [];
+$safeFeePercent = product_pricing_safe_fee(admin_db());
+$productFilters = admin_product_filters($_GET);
+$productFilterSql = admin_product_filter_sql($productFilters, $hasCategories && $hasCategoryId);
 
 $rows = [];
 $fullDescriptionSelect = $hasFullDescription
     ? "p.full_description"
     : "'' AS full_description";
-if ($hasCategories && $hasCategoryId && $hasImagePath) {
-    $sql = "SELECT p.id, p.sku, p.slug, p.name, p.description, {$fullDescriptionSelect}, p.price, p.stock, p.is_active, p.created_at, p.image_path, p.category_id, pc.name AS category_name
-            FROM products p
-            LEFT JOIN product_categories pc ON pc.id = p.category_id
-            ORDER BY p.created_at DESC
-            LIMIT 150";
-} elseif ($hasCategories && $hasCategoryId) {
-    $sql = "SELECT p.id, p.sku, p.slug, p.name, p.description, {$fullDescriptionSelect}, p.price, p.stock, p.is_active, p.created_at, NULL AS image_path, p.category_id, pc.name AS category_name
-            FROM products p
-            LEFT JOIN product_categories pc ON pc.id = p.category_id
-            ORDER BY p.created_at DESC
-            LIMIT 150";
-} elseif ($hasImagePath) {
-    $sql = "SELECT p.id, p.sku, p.slug, p.name, p.description, {$fullDescriptionSelect}, p.price, p.stock, p.is_active, p.created_at, p.image_path, NULL AS category_id, NULL AS category_name
-            FROM products p
-            ORDER BY p.created_at DESC
-            LIMIT 150";
-} else {
-    $sql = "SELECT p.id, p.sku, p.slug, p.name, p.description, {$fullDescriptionSelect}, p.price, p.stock, p.is_active, p.created_at, NULL AS image_path, NULL AS category_id, NULL AS category_name
-            FROM products p
-            ORDER BY p.created_at DESC
-            LIMIT 150";
-}
-$result = admin_db()->query($sql);
-if ($result) {
-    $rows = $result->fetch_all(MYSQLI_ASSOC);
+$imageSelect = $hasImagePath ? 'p.image_path' : 'NULL AS image_path';
+$categoryIdSelect = $hasCategoryId ? 'p.category_id' : 'NULL AS category_id';
+$categoryNameSelect = $hasCategories && $hasCategoryId ? 'pc.name AS category_name' : 'NULL AS category_name';
+$categoryJoin = $hasCategories && $hasCategoryId ? ' LEFT JOIN product_categories pc ON pc.id = p.category_id' : '';
+$sql = "SELECT p.id, p.sku, p.slug, p.name, p.description, {$fullDescriptionSelect}, p.price, p.purchase_price, p.shopee_price, p.stock, p.is_active, p.created_at, {$imageSelect}, {$categoryIdSelect}, {$categoryNameSelect}
+        FROM products p{$categoryJoin}
+        WHERE {$productFilterSql['where']}
+        ORDER BY (p.price <= 0) ASC, p.created_at DESC";
+$stmt = admin_db()->prepare($sql);
+if ($stmt) {
+    if ($productFilterSql['types'] !== '') {
+        $stmt->bind_param($productFilterSql['types'], ...$productFilterSql['params']);
+    }
+    $stmt->execute();
+    $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->close();
 }
 
 admin_render_start('Manajemen Produk', 'products');
 ?>
-<div class="mb-4 flex justify-end">
-  <button id="productFormToggleButton" type="button" class="px-4 py-2 bg-blue-800 text-white rounded-lg font-semibold">Buka Form Produk</button>
-</div>
-<div class="bg-white border border-slate-200 rounded-2xl p-5 mb-6">
-  <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-3">
-    <h2 class="font-bold text-lg">Form Produk</h2>
+<?php admin_ui_page_header(['eyebrow'=>'Penjualan','title'=>'Produk','description'=>'Kelola katalog, stok, harga, dan gambar produk dari satu tempat.','action_label'=>'Tambah Produk','action_id'=>'productFormToggleButton']); ?>
+<form method="get" class="admin-card mb-4 grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-6" aria-label="Filter produk">
+  <label class="xl:col-span-2"><span class="sr-only">Cari produk</span><input name="q" value="<?= admin_e($productFilters['q']) ?>" class="admin-field" placeholder="Cari nama, SKU, atau slug…"></label>
+  <?php if ($hasCategories && $hasCategoryId): ?><label><span class="sr-only">Kategori</span><select name="category" class="admin-field"><option value="0">Semua kategori</option><?php foreach ($categories as $cat): ?><option value="<?= (int)$cat['id'] ?>" <?= $productFilters['category']===(int)$cat['id']?'selected':'' ?>><?= admin_e((string)$cat['name']) ?></option><?php endforeach; ?></select></label><?php endif; ?>
+  <label><span class="sr-only">Status</span><select name="status" class="admin-field"><option value="">Semua status</option><option value="active" <?= $productFilters['status']==='active'?'selected':'' ?>>Aktif</option><option value="inactive" <?= $productFilters['status']==='inactive'?'selected':'' ?>>Nonaktif</option></select></label>
+  <label><span class="sr-only">Kondisi stok</span><select name="stock_state" class="admin-field"><option value="">Semua stok</option><option value="low" <?= $productFilters['stock_state']==='low'?'selected':'' ?>>Stok menipis (0–2)</option><option value="available" <?= $productFilters['stock_state']==='available'?'selected':'' ?>>Stok tersedia</option><option value="empty" <?= $productFilters['stock_state']==='empty'?'selected':'' ?>>Stok kosong</option></select></label>
+  <label><span class="sr-only">Kondisi harga</span><select name="price_state" class="admin-field"><option value="">Semua harga</option><option value="priced" <?= $productFilters['price_state']==='priced'?'selected':'' ?>>Sudah ada harga</option><option value="missing" <?= $productFilters['price_state']==='missing'?'selected':'' ?>>Belum ada harga</option></select></label>
+  <div class="flex gap-2 sm:col-span-2 xl:col-span-6"><button class="admin-button-primary">Terapkan Filter</button><a href="<?= admin_e(admin_url('/admin/products')) ?>" class="admin-button-secondary">Reset</a><span class="ml-auto self-center text-sm font-semibold text-slate-500"><?= count($rows) ?> produk ditemukan</span></div>
+</form>
+<details class="admin-card group mb-4 overflow-hidden">
+  <summary class="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 font-bold text-slate-800 hover:bg-slate-50">
+    <span class="material-symbols-outlined text-brand" aria-hidden="true">percent</span>
+    <span>Pengaturan harga Shopee</span>
+    <span class="ml-auto text-xs font-semibold text-slate-500">Potongan aman <?= admin_e((string)$safeFeePercent) ?>%</span>
+    <span class="material-symbols-outlined text-slate-400 transition group-open:rotate-180" aria-hidden="true">expand_more</span>
+  </summary>
+  <form method="post" class="flex flex-col gap-3 border-t border-slate-100 bg-slate-50/60 p-4 sm:flex-row sm:items-end">
+    <input type="hidden" name="csrf_token" value="<?= admin_e(admin_csrf_token()) ?>">
+    <input type="hidden" name="action" value="save_pricing_setting">
+    <label class="flex-1 max-w-sm text-xs font-bold text-slate-500 uppercase tracking-wider">Prediksi Potongan Shopee
+      <div class="relative mt-1.5"><input name="shopee_safe_fee_percent" type="number" min="0" max="99.99" step="0.01" value="<?= admin_e((string)$safeFeePercent) ?>" class="rounded-lg border-slate-300 w-full pr-10" required><span class="absolute right-3 top-2.5 text-slate-500">%</span></div>
+    </label>
+    <button class="admin-button-primary">Simpan Pengaturan</button>
+    <p class="text-xs text-slate-500 sm:pb-2">Dipakai untuk menghitung harga Shopee aman. Default 8%.</p>
+  </form>
+</details>
+<div id="productFormCard" class="admin-card hidden mb-6 overflow-hidden">
+  <div class="flex flex-col gap-2 border-b border-slate-100 bg-slate-50/70 p-5 sm:flex-row sm:items-center sm:justify-between">
+    <div><h2 class="text-lg font-extrabold text-slate-900">Editor Produk</h2><p id="formModeHint" class="mt-1 text-xs text-slate-500">Isi informasi utama, harga, stok, gambar, lalu simpan produk.</p></div>
     <span id="formModeBadge" class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">Mode Tambah Produk Baru</span>
   </div>
-  <div id="productFormWrapper" class="hidden">
-  <div id="formModeHint" class="mb-4 text-xs text-slate-500">Isi form ini untuk menambahkan produk baru.</div>
-  <form id="productForm" method="post" enctype="multipart/form-data" class="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
+  <div id="productFormWrapper" class="p-5">
+  <form id="productForm" method="post" enctype="multipart/form-data" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
     <input type="hidden" name="csrf_token" value="<?= admin_e(admin_csrf_token()) ?>">
     <input type="hidden" name="action" value="save">
     <input id="formProductId" type="hidden" name="id" value="0">
+    <div class="md:col-span-2 xl:col-span-3"><h3 class="text-sm font-extrabold text-slate-900">Informasi dasar</h3><p class="mt-1 text-xs text-slate-500">Identitas yang ditampilkan di katalog dan URL produk.</p></div>
     <div>
       <label for="formSku" class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Kode Produk</label>
       <input id="formSku" name="sku" required placeholder="IS-COMP-001" class="rounded-lg border-slate-300 w-full">
@@ -570,9 +642,25 @@ admin_render_start('Manajemen Produk', 'products');
       <label for="formName" class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Nama Produk</label>
       <input id="formName" name="name" required placeholder="Raspberry Pi 4" class="rounded-lg border-slate-300 w-full">
     </div>
-    <div>
-      <label for="formPrice" class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Harga (Rp)</label>
-      <input id="formPrice" name="price" type="number" step="0.01" min="0" required placeholder="450000" class="rounded-lg border-slate-300 w-full">
+    <div class="md:col-span-2 xl:col-span-3"><h3 class="mt-2 text-sm font-extrabold text-slate-900">Harga dan margin</h3><p class="mt-1 text-xs text-slate-500">Harga rekomendasi menjaga margin aman dan tetap dapat disesuaikan.</p></div>
+    <div class="md:col-span-2 xl:col-span-3 grid gap-4 rounded-xl border border-blue-100 bg-blue-50/50 p-4 md:grid-cols-3">
+      <div>
+        <label for="formPurchasePrice" class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Harga Beli (Rp)</label>
+        <input id="formPurchasePrice" name="purchase_price" type="number" step="1" min="0" placeholder="100000" class="rounded-lg border-slate-300 w-full">
+        <p class="mt-1 text-[11px] text-slate-500">Isi ini untuk menghitung harga jual otomatis.</p>
+      </div>
+      <div>
+        <div class="flex items-center justify-between gap-2"><label for="formPrice" class="block text-xs font-bold text-slate-500 uppercase tracking-wider">Harga Web (Rp)</label><button id="useRecommendedWebPrice" type="button" class="text-[11px] font-bold text-blue-700 hover:underline">Gunakan rekomendasi</button></div>
+        <input id="formPrice" name="price" type="number" step="1" min="0" required placeholder="120000" class="rounded-lg border-slate-300 w-full mt-1.5">
+        <p id="recommendedWebPrice" class="mt-1 text-[11px] text-slate-500">Rekomendasi: —</p>
+        <p id="webPriceWarning" class="hidden mt-1 text-[11px] font-bold text-amber-700">Margin web di bawah 20%.</p>
+      </div>
+      <div>
+        <div class="flex items-center justify-between gap-2"><label for="formShopeePrice" class="block text-xs font-bold text-slate-500 uppercase tracking-wider">Harga Shopee (Rp)</label><button id="useRecommendedShopeePrice" type="button" class="text-[11px] font-bold text-blue-700 hover:underline">Gunakan rekomendasi</button></div>
+        <input id="formShopeePrice" name="shopee_price" type="number" step="1" min="0" placeholder="130500" class="rounded-lg border-slate-300 w-full mt-1.5">
+        <p id="recommendedShopeePrice" class="mt-1 text-[11px] text-slate-500">Rekomendasi aman <?= admin_e((string)$safeFeePercent) ?>%: —</p>
+        <p id="shopeePriceWarning" class="hidden mt-1 text-[11px] font-bold text-amber-700">Harga Shopee berisiko menghasilkan margin di bawah 20%.</p>
+      </div>
     </div>
     <div>
       <label for="formStock" class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Stok</label>
@@ -590,7 +678,8 @@ admin_render_start('Manajemen Produk', 'products');
       </div>
     <?php endif; ?>
     <?php if ($hasImagePath): ?>
-      <div class="md:col-span-2 xl:col-span-3 grid md:grid-cols-3 gap-3 border border-slate-200 rounded-xl p-3">
+      <div class="md:col-span-2 xl:col-span-3"><h3 class="mt-2 text-sm font-extrabold text-slate-900">Galeri produk</h3><p class="mt-1 text-xs text-slate-500">Pilih gambar lama atau unggah gambar baru; gambar yang diunggah langsung dipakai.</p></div>
+      <div class="md:col-span-2 xl:col-span-3 grid gap-4 rounded-xl border border-slate-200 bg-slate-50/50 p-4 md:grid-cols-3">
         <div class="md:col-span-2">
           <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Pilih Multi Gambar Dari Repository</label>
           <div id="formSelectedImageList" class="rounded-lg border border-slate-300 bg-white max-h-56 overflow-auto p-2 space-y-1">
@@ -642,10 +731,10 @@ admin_render_start('Manajemen Produk', 'products');
     <label class="inline-flex items-center gap-2 text-sm font-semibold">
       <input id="formIsActive" type="checkbox" name="is_active" value="1" checked class="rounded border-slate-300"> Active
     </label>
-    <div class="md:col-span-2 xl:col-span-3 flex flex-wrap items-center gap-2">
-      <button id="formSubmitButton" class="px-4 py-2 bg-blue-800 text-white rounded-lg font-semibold w-full sm:w-auto">Simpan Produk</button>
-      <button id="formResetButton" type="button" class="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg font-semibold w-full sm:w-auto">Reset</button>
-      <button id="formCancelEditButton" type="button" class="px-4 py-2 border border-red-300 text-red-700 rounded-lg font-semibold hidden w-full sm:w-auto">Batal Edit</button>
+    <div class="md:col-span-2 xl:col-span-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
+      <button id="formSubmitButton" class="admin-button-primary w-full sm:w-auto">Simpan Produk</button>
+      <button id="formResetButton" type="button" class="admin-button-secondary w-full sm:w-auto">Kosongkan Form</button>
+      <button id="formCancelEditButton" type="button" class="admin-button-danger hidden w-full sm:w-auto">Batal Edit</button>
     </div>
   </form>
   </div>
@@ -664,6 +753,10 @@ admin_render_start('Manajemen Produk', 'products');
         $firstImagePath = (string) ($imagePaths[0] ?? '');
         $imageFilename = $firstImagePath !== '' ? basename($firstImagePath) : '';
         $imageCount = count($imagePaths);
+        $recommendedWeb = $r['purchase_price'] === null ? null : product_price_recommend_web((float)$r['purchase_price']);
+        $recommendedShopee = product_price_recommend_shopee((float)$r['price'], $safeFeePercent);
+        $webPriceLow = $recommendedWeb !== null && product_price_is_below_recommendation((float)$r['price'], $recommendedWeb);
+        $shopeePriceLow = $r['shopee_price'] !== null && product_price_is_below_recommendation((float)$r['shopee_price'], $recommendedShopee);
       ?>
       <div class="rounded-xl border border-slate-200 p-4">
         <div class="flex items-start gap-3">
@@ -685,7 +778,13 @@ admin_render_start('Manajemen Produk', 'products');
           <div><span class="text-slate-500">Slug:</span> <span class="font-semibold"><?= admin_e((string) $r['slug']) ?></span></div>
           <div><span class="text-slate-500">Kategori:</span> <span class="font-semibold"><?= admin_e((string) ($r['category_name'] ?? '-')) ?></span></div>
           <div><span class="text-slate-500">Stok:</span> <span class="font-semibold"><?= (int) $r['stock'] ?></span></div>
-          <div class="col-span-2"><span class="text-slate-500">Harga:</span> <span class="font-semibold">Rp <?= number_format((float) $r['price'], 0, ',', '.') ?></span></div>
+          <div class="col-span-2 space-y-1">
+            <div><span class="text-slate-500">Beli:</span> <span class="font-semibold"><?= $r['purchase_price'] === null ? 'Belum diisi' : 'Rp ' . number_format((float)$r['purchase_price'], 0, ',', '.') ?></span></div>
+            <div><span class="text-slate-500">Web:</span> <span class="font-semibold">Rp <?= number_format((float)$r['price'], 0, ',', '.') ?></span></div>
+            <div><span class="text-slate-500">Shopee:</span> <span class="font-semibold"><?= $r['shopee_price'] === null ? 'Belum dihitung' : 'Rp ' . number_format((float)$r['shopee_price'], 0, ',', '.') ?></span></div>
+            <?php if ($webPriceLow): ?><span class="inline-flex px-2 py-0.5 rounded bg-amber-100 text-amber-700 font-bold">Web di bawah margin 20%</span><?php endif; ?>
+            <?php if ($shopeePriceLow): ?><span class="inline-flex px-2 py-0.5 rounded bg-amber-100 text-amber-700 font-bold">Shopee di bawah harga aman</span><?php endif; ?>
+          </div>
         </div>
         <div class="mt-2">
           <span class="px-2 py-1 rounded-full text-xs font-bold <?= (int) $r['is_active'] === 1 ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-700' ?>">
@@ -712,6 +811,8 @@ admin_render_start('Manajemen Produk', 'products');
             data-description="<?= admin_e((string) ($r['description'] ?? '')) ?>"
             data-full-description="<?= admin_e((string) ($r['full_description'] ?? '')) ?>"
             data-price="<?= (float) $r['price'] ?>"
+            data-purchase-price="<?= $r['purchase_price'] === null ? '' : (float)$r['purchase_price'] ?>"
+            data-shopee-price="<?= $r['shopee_price'] === null ? '' : (float)$r['shopee_price'] ?>"
             data-stock="<?= (int) $r['stock'] ?>"
             data-is-active="<?= (int) $r['is_active'] ?>"
             data-category-id="<?= (int) ($r['category_id'] ?? 0) ?>"
@@ -736,7 +837,7 @@ admin_render_start('Manajemen Produk', 'products');
         <th class="px-4 py-3 text-left">Produk</th>
         <th class="px-4 py-3 text-left">SKU/Slug</th>
         <th class="px-4 py-3 text-left">Kategori</th>
-        <th class="px-4 py-3 text-left">Harga</th>
+        <th class="px-4 py-3 text-left">Harga Beli / Web / Shopee</th>
         <th class="px-4 py-3 text-left">Stok</th>
         <th class="px-4 py-3 text-left">Status</th>
         <th class="px-4 py-3 text-right">Aksi</th>
@@ -750,6 +851,10 @@ admin_render_start('Manajemen Produk', 'products');
           $firstImagePath = (string) ($imagePaths[0] ?? '');
           $imageFilename = $firstImagePath !== '' ? basename($firstImagePath) : '';
           $imageCount = count($imagePaths);
+          $recommendedWeb = $r['purchase_price'] === null ? null : product_price_recommend_web((float)$r['purchase_price']);
+          $recommendedShopee = product_price_recommend_shopee((float)$r['price'], $safeFeePercent);
+          $webPriceLow = $recommendedWeb !== null && product_price_is_below_recommendation((float)$r['price'], $recommendedWeb);
+          $shopeePriceLow = $r['shopee_price'] !== null && product_price_is_below_recommendation((float)$r['shopee_price'], $recommendedShopee);
         ?>
         <tr>
           <td class="px-4 py-3">
@@ -771,7 +876,13 @@ admin_render_start('Manajemen Produk', 'products');
             <div class="text-slate-500"><?= admin_e((string) $r['slug']) ?></div>
           </td>
           <td class="px-4 py-3"><?= admin_e((string) ($r['category_name'] ?? '-')) ?></td>
-          <td class="px-4 py-3">Rp <?= number_format((float) $r['price'], 0, ',', '.') ?></td>
+          <td class="px-4 py-3 text-xs space-y-1">
+            <div><span class="text-slate-400">Beli</span> <?= $r['purchase_price'] === null ? '—' : 'Rp ' . number_format((float)$r['purchase_price'], 0, ',', '.') ?></div>
+            <div><span class="text-slate-400">Web</span> <b>Rp <?= number_format((float)$r['price'], 0, ',', '.') ?></b></div>
+            <div><span class="text-slate-400">Shopee</span> <?= $r['shopee_price'] === null ? '—' : 'Rp ' . number_format((float)$r['shopee_price'], 0, ',', '.') ?></div>
+            <?php if ($webPriceLow): ?><div class="text-[10px] font-bold text-amber-700">Web di bawah margin 20%</div><?php endif; ?>
+            <?php if ($shopeePriceLow): ?><div class="text-[10px] font-bold text-amber-700">Shopee di bawah harga aman</div><?php endif; ?>
+          </td>
           <td class="px-4 py-3"><?= (int) $r['stock'] ?></td>
           <td class="px-4 py-3">
             <span class="px-2 py-1 rounded-full text-xs font-bold <?= (int) $r['is_active'] === 1 ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-700' ?>">
@@ -799,6 +910,8 @@ admin_render_start('Manajemen Produk', 'products');
                 data-description="<?= admin_e((string) ($r['description'] ?? '')) ?>"
                 data-full-description="<?= admin_e((string) ($r['full_description'] ?? '')) ?>"
                 data-price="<?= (float) $r['price'] ?>"
+                data-purchase-price="<?= $r['purchase_price'] === null ? '' : (float)$r['purchase_price'] ?>"
+                data-shopee-price="<?= $r['shopee_price'] === null ? '' : (float)$r['shopee_price'] ?>"
                 data-stock="<?= (int) $r['stock'] ?>"
                 data-is-active="<?= (int) $r['is_active'] ?>"
                 data-category-id="<?= (int) ($r['category_id'] ?? 0) ?>"
@@ -828,7 +941,15 @@ document.addEventListener('DOMContentLoaded', function () {
   const nameEl = document.getElementById('formName');
   const descEl = document.getElementById('formDescription');
   const fullDescEl = document.getElementById('formFullDescription');
+  const purchasePriceEl = document.getElementById('formPurchasePrice');
   const priceEl = document.getElementById('formPrice');
+  const shopeePriceEl = document.getElementById('formShopeePrice');
+  const recommendedWebEl = document.getElementById('recommendedWebPrice');
+  const recommendedShopeeEl = document.getElementById('recommendedShopeePrice');
+  const webWarningEl = document.getElementById('webPriceWarning');
+  const shopeeWarningEl = document.getElementById('shopeePriceWarning');
+  const useRecommendedWebEl = document.getElementById('useRecommendedWebPrice');
+  const useRecommendedShopeeEl = document.getElementById('useRecommendedShopeePrice');
   const stockEl = document.getElementById('formStock');
   const activeEl = document.getElementById('formIsActive');
   const categoryEl = document.getElementById('formCategoryId');
@@ -846,20 +967,52 @@ document.addEventListener('DOMContentLoaded', function () {
   const modeBadgeEl = document.getElementById('formModeBadge');
   const modeHintEl = document.getElementById('formModeHint');
   const formWrapperEl = document.getElementById('productFormWrapper');
+  const formCardEl = document.getElementById('productFormCard');
   const formToggleButtonEl = document.getElementById('productFormToggleButton');
   let isFormOpen = true;
+		  const safeFeePercent = <?= json_encode($safeFeePercent) ?>;
+		  let webPriceOverridden = false;
+		  let shopeePriceOverridden = false;
 		  let uploadedPreviewUrls = [];
 		  let currentImagePaths = [];
 		  let selectedOrder = [];
 		  let primaryImageName = '';
 
+  const numericValue = (el) => el && el.value !== '' && Number.isFinite(Number(el.value)) ? Number(el.value) : null;
+  const roundUpPrice = (value) => Math.ceil(Math.max(0, value) / 250) * 250;
+  const recommendWebPrice = (purchase) => roundUpPrice(purchase * 1.20);
+  const recommendShopeePrice = (web) => roundUpPrice(web / (1 - safeFeePercent / 100));
+  const formatRupiah = (value) => 'Rp' + new Intl.NumberFormat('id-ID', {maximumFractionDigits: 0}).format(value);
+
+  function renderPricingRecommendations() {
+    const purchase = numericValue(purchasePriceEl);
+    const web = numericValue(priceEl);
+    const shopee = numericValue(shopeePriceEl);
+    const webRecommended = purchase === null ? null : recommendWebPrice(purchase);
+    const shopeeRecommended = web === null ? null : recommendShopeePrice(web);
+    if (recommendedWebEl) recommendedWebEl.textContent = 'Rekomendasi margin 20%: ' + (webRecommended === null ? '—' : formatRupiah(webRecommended));
+    if (recommendedShopeeEl) recommendedShopeeEl.textContent = 'Rekomendasi aman ' + safeFeePercent + '%: ' + (shopeeRecommended === null ? '—' : formatRupiah(shopeeRecommended));
+    webWarningEl?.classList.toggle('hidden', webRecommended === null || web === null || web >= webRecommended);
+    shopeeWarningEl?.classList.toggle('hidden', shopeeRecommended === null || shopee === null || shopee >= shopeeRecommended);
+  }
+
+  function refreshFromPurchase() {
+    const purchase = numericValue(purchasePriceEl);
+    if (purchase !== null && !webPriceOverridden) priceEl.value = String(recommendWebPrice(purchase));
+    const web = numericValue(priceEl);
+    if (web !== null && !shopeePriceOverridden) shopeePriceEl.value = String(recommendShopeePrice(web));
+    renderPricingRecommendations();
+  }
+
   function setFormVisibility(open) {
     isFormOpen = !!open;
-    if (formWrapperEl) {
-      formWrapperEl.classList.toggle('hidden', !isFormOpen);
+    if (formCardEl) {
+      formCardEl.classList.toggle('hidden', !isFormOpen);
     }
     if (formToggleButtonEl) {
-      formToggleButtonEl.textContent = isFormOpen ? 'Tutup Form Produk' : 'Buka Form Produk';
+      const label = formToggleButtonEl.querySelector('[data-action-label]');
+      if (label) label.textContent = isFormOpen ? 'Tutup Editor' : 'Tambah Produk';
+      formToggleButtonEl.setAttribute('aria-expanded', isFormOpen ? 'true' : 'false');
     }
   }
 
@@ -1022,7 +1175,7 @@ document.addEventListener('DOMContentLoaded', function () {
 	      wrap.appendChild(img);
 	      const note = document.createElement('div');
 	      note.className = 'mt-1 text-[10px] text-blue-700 font-semibold truncate';
-	      note.textContent = 'Upload baru';
+	      note.textContent = 'Gambar baru — akan disimpan';
 	      wrap.appendChild(note);
 	      imagePreviewListEl.appendChild(wrap);
 	      count++;
@@ -1063,6 +1216,8 @@ document.addEventListener('DOMContentLoaded', function () {
 		    currentImagePaths = [];
 		    selectedOrder = [];
 		    primaryImageName = '';
+		    webPriceOverridden = false;
+		    shopeePriceOverridden = false;
 	    form.reset();
 	    if (activeEl) activeEl.checked = true;
     if (imageFileEl) imageFileEl.value = '';
@@ -1074,6 +1229,7 @@ document.addEventListener('DOMContentLoaded', function () {
 	    if (primaryImageEl) primaryImageEl.value = '';
 		    clearUploadedPreview();
 		    updatePreview();
+		    renderPricingRecommendations();
 		    setAddMode();
     setFormVisibility(true);
 	  }
@@ -1085,8 +1241,15 @@ document.addEventListener('DOMContentLoaded', function () {
       slugEl.value = this.dataset.slug || '';
 	      nameEl.value = this.dataset.name || '';
 	      descEl.value = this.dataset.description || '';
-      if (fullDescEl) fullDescEl.value = this.dataset.fullDescription || '';
+	      if (fullDescEl) fullDescEl.value = this.dataset.fullDescription || '';
+	      if (purchasePriceEl) purchasePriceEl.value = this.dataset.purchasePrice || '';
 	      priceEl.value = this.dataset.price || '';
+	      if (shopeePriceEl) shopeePriceEl.value = this.dataset.shopeePrice || '';
+	      const purchase = numericValue(purchasePriceEl);
+	      const web = numericValue(priceEl);
+	      const shopee = numericValue(shopeePriceEl);
+	      webPriceOverridden = purchase === null || web !== recommendWebPrice(purchase);
+	      shopeePriceOverridden = shopee !== null && web !== null && shopee !== recommendShopeePrice(web);
 	      stockEl.value = this.dataset.stock || '';
 	      currentImagePaths = parseImagePathList(this.dataset.imagePath || '');
 	      selectedOrder = currentImagePaths.map((p) => p.split('/').pop()).filter(Boolean);
@@ -1098,6 +1261,7 @@ document.addEventListener('DOMContentLoaded', function () {
       if (imageFileEl) imageFileEl.value = '';
       clearUploadedPreview();
       updatePreview();
+	      renderPricingRecommendations();
 	      setEditMode(this.dataset.id || '0');
       setFormVisibility(true);
 	      form.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1124,14 +1288,42 @@ document.addEventListener('DOMContentLoaded', function () {
     updatePreview();
   });
 
+  purchasePriceEl?.addEventListener('input', refreshFromPurchase);
+  priceEl?.addEventListener('input', function () {
+    webPriceOverridden = true;
+    const web = numericValue(priceEl);
+    if (web !== null && !shopeePriceOverridden) shopeePriceEl.value = String(recommendShopeePrice(web));
+    renderPricingRecommendations();
+  });
+  shopeePriceEl?.addEventListener('input', function () {
+    shopeePriceOverridden = true;
+    renderPricingRecommendations();
+  });
+  useRecommendedWebEl?.addEventListener('click', function () {
+    const purchase = numericValue(purchasePriceEl);
+    if (purchase === null) return;
+    webPriceOverridden = false;
+    priceEl.value = String(recommendWebPrice(purchase));
+    if (!shopeePriceOverridden) shopeePriceEl.value = String(recommendShopeePrice(Number(priceEl.value)));
+    renderPricingRecommendations();
+  });
+  useRecommendedShopeeEl?.addEventListener('click', function () {
+    const web = numericValue(priceEl);
+    if (web === null) return;
+    shopeePriceOverridden = false;
+    shopeePriceEl.value = String(recommendShopeePrice(web));
+    renderPricingRecommendations();
+  });
+
 	  resetEl?.addEventListener('click', resetFormState);
 	  cancelEditEl?.addEventListener('click', resetFormState);
   formToggleButtonEl?.addEventListener('click', function () {
     setFormVisibility(!isFormOpen);
   });
   setAddMode();
-  setFormVisibility(false);
+  setFormVisibility(<?= isset($_GET['form']) && $_GET['form'] === 'open' ? 'true' : 'false' ?>);
   updatePreview();
+  renderPricingRecommendations();
 });
 </script>
 

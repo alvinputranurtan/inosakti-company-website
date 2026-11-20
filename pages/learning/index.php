@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/lib.php';
+require_once __DIR__ . '/../../inc/learning_ui.php';
 
 $pageTitle = 'InoSakti Online Education Platform';
 $pageDesc = 'Platform pembelajaran online InoSakti untuk kursus engineering, AI, IoT, web development, networking, dan energi terbarukan.';
@@ -12,7 +13,7 @@ include __DIR__.'/../../inc/header.php';
 
 <main class="max-w-7xl mx-auto px-6 py-28">
   <section class="mb-10">
-    <h2 class="font-display text-xl font-bold text-slate-900 dark:text-white mb-4">Resume Learning</h2>
+    <p class="text-xs font-extrabold uppercase tracking-[.18em] text-brand">Tindakan berikutnya</p><h1 class="mt-1 font-display text-3xl font-extrabold text-slate-900 dark:text-white mb-4">Lanjutkan pembelajaran</h1>
     <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 flex flex-col md:flex-row items-center justify-between gap-6 shadow-sm">
       <div>
         <h3 class="font-bold text-slate-900 dark:text-white">
@@ -24,14 +25,14 @@ include __DIR__.'/../../inc/header.php';
       </div>
       <a href="<?php echo $basePath; ?>/pages/learning/course?slug=<?php echo urlencode((string) ($resumeCourse['slug'] ?? 'basic-iot-esp32')); ?>" class="w-full md:w-auto px-6 py-3 bg-accent text-white font-bold rounded-xl hover:bg-blue-700 transition-colors inline-flex items-center justify-center gap-2">
         <span class="material-symbols-outlined">play_circle</span>
-        Continue
+        Lanjutkan
       </a>
     </div>
   </section>
 
   <section class="mb-8 flex items-center justify-between gap-4">
-    <h2 class="font-display text-2xl font-bold text-slate-900 dark:text-white">Online Courses</h2>
-    <span class="text-sm font-medium text-slate-500">Published: <?php echo count($courses); ?> kursus</span>
+    <h2 class="font-display text-2xl font-bold text-slate-900 dark:text-white">Kursus tersedia</h2>
+    <span class="text-sm font-medium text-slate-500"><?php echo count($courses); ?> kursus terbit</span>
   </section>
 
   <section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
@@ -42,7 +43,7 @@ include __DIR__.'/../../inc/header.php';
             <img
               alt="<?php echo htmlspecialchars((string) $course['title']); ?>"
               class="w-full h-full object-cover"
-              src="<?php echo htmlspecialchars((string) ($course['featured_image'] ?: 'https://images.unsplash.com/photo-1553406830-ef2513450d76?q=80&w=1600&auto=format&fit=crop')); ?>"
+              src="<?php echo htmlspecialchars(learning_asset_url((string) ($course['featured_image'] ?: 'https://images.unsplash.com/photo-1553406830-ef2513450d76?q=80&w=1600&auto=format&fit=crop'),(string)$basePath)); ?>"
             />
             <div class="absolute top-3 right-3 px-2 py-1 bg-white/90 dark:bg-slate-900/90 rounded-lg text-xs font-bold text-accent">
               <?php echo htmlspecialchars(ucfirst((string) $course['level'])); ?>
@@ -56,8 +57,8 @@ include __DIR__.'/../../inc/header.php';
               <div class="text-lg font-bold text-slate-900 dark:text-white">
                 Rp <?php echo number_format((float) $course['price'], 0, ',', '.'); ?>
               </div>
-              <a href="<?php echo $basePath; ?>/pages/learning/course?slug=<?php echo urlencode((string) $course['slug']); ?>" class="px-3 py-2 bg-blue-800 text-white rounded-lg text-sm font-semibold">
-                Detail
+              <a href="<?php echo $basePath; ?>/pages/learning/course?slug=<?php echo urlencode((string) $course['slug']); ?>" class="inline-flex min-h-11 items-center px-4 py-2 bg-blue-800 text-white rounded-xl text-sm font-bold">
+                Lihat kursus
               </a>
             </div>
           </div>

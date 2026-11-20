@@ -1,6 +1,6 @@
         <?php if ($isChapter): ?>
           <div class="mt-6"></div>
-          <form method="post" class="rounded-xl border border-slate-200 bg-white p-4 grid lg:grid-cols-2 gap-3">
+          <form method="post" class="entity-card grid lg:grid-cols-2 gap-3">
             <input type="hidden" name="csrf_token" value="<?= admin_e(admin_csrf_token()) ?>">
             <input type="hidden" name="action" value="add_chapter_basic">
             <input type="hidden" name="course_id" value="<?= (int) ($editingCourse['id'] ?? 0) ?>">
@@ -26,7 +26,7 @@
               : 0;
           ?>
           <div class="mt-4"></div>
-          <form method="post" class="rounded-xl border border-slate-200 bg-white p-4 grid lg:grid-cols-2 gap-3">
+          <form method="post" class="entity-card grid lg:grid-cols-2 gap-3">
             <input type="hidden" name="csrf_token" value="<?= admin_e(admin_csrf_token()) ?>">
             <input type="hidden" name="action" value="add_module_basic">
             <input type="hidden" name="course_id" value="<?= (int) ($editingCourse['id'] ?? 0) ?>">

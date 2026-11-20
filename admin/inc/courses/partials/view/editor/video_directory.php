@@ -1,6 +1,6 @@
         <?php if ($isModule && isset($moduleKind) && $moduleKind === 'video'): ?>
-          <div class="mt-4 rounded-xl border border-slate-200 bg-white p-4 space-y-3">
-            <div class="font-semibold text-sm text-slate-700">Video dari Directory</div>
+          <div class="mt-4 rounded-2xl border border-blue-100 bg-blue-50/30 p-4 space-y-4">
+            <div><p class="text-xs font-extrabold uppercase tracking-wider text-brand">Repository media</p><div class="font-bold text-slate-900">Pilih dan kelola video</div><p class="mt-1 text-xs text-slate-500">Memilih file hanya mengaitkannya ke materi. Menghapus file akan menghapus fisik file dari repository.</p></div>
             <form method="post" class="grid lg:grid-cols-[1fr_auto] gap-2 items-end">
               <input type="hidden" name="csrf_token" value="<?= admin_e(admin_csrf_token()) ?>">
               <input type="hidden" name="action" value="video_pick_from_directory">
@@ -45,7 +45,7 @@
               <button class="px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-semibold">Rename</button>
             </form>
 
-            <form method="post" onsubmit="return confirm('apakah benar anda ingin menghapus video ini dari directory?');" class="grid lg:grid-cols-[1fr_auto] gap-2 items-end">
+            <form method="post" data-confirm="Hapus fisik file video ini dari repository dan lepaskan dari seluruh materi yang memakainya?" class="grid lg:grid-cols-[1fr_auto] gap-2 items-end">
               <input type="hidden" name="csrf_token" value="<?= admin_e(admin_csrf_token()) ?>">
               <input type="hidden" name="action" value="video_delete_file">
               <input type="hidden" name="course_id" value="<?= (int) ($editingCourse['id'] ?? 0) ?>">
@@ -61,13 +61,13 @@
                   <?php endforeach; ?>
                 </select>
               </div>
-              <button class="px-4 py-2 rounded-lg bg-rose-600 text-white text-sm font-semibold hover:bg-rose-700">Delete Video</button>
+              <button class="admin-button-danger">Hapus file fisik</button>
             </form>
           </div>
         <?php endif; ?>
         <?php if ($isModule && isset($moduleKind) && $moduleKind === 'powerpoint'): ?>
-          <div class="mt-4 rounded-xl border border-slate-200 bg-white p-4 space-y-3">
-            <div class="font-semibold text-sm text-slate-700">Presentasi/PDF dari Repository</div>
+          <div class="mt-4 rounded-2xl border border-blue-100 bg-blue-50/30 p-4 space-y-4">
+            <div><p class="text-xs font-extrabold uppercase tracking-wider text-brand">Repository media</p><div class="font-bold text-slate-900">Pilih dan kelola presentasi</div><p class="mt-1 text-xs text-slate-500">Gunakan file tanpa menghapusnya. Penghapusan fisik berdampak pada seluruh materi yang memakai file yang sama.</p></div>
             <form method="post" class="grid lg:grid-cols-[1fr_auto] gap-2 items-end">
               <input type="hidden" name="csrf_token" value="<?= admin_e(admin_csrf_token()) ?>">
               <input type="hidden" name="action" value="ppt_pick_from_directory">
@@ -112,7 +112,7 @@
               <button class="px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-semibold">Rename</button>
             </form>
 
-            <form method="post" onsubmit="return confirm('apakah benar anda ingin menghapus file presentasi/PDF ini dari repository?');" class="grid lg:grid-cols-[1fr_auto] gap-2 items-end">
+            <form method="post" data-confirm="Hapus fisik presentasi/PDF ini dari repository dan lepaskan dari seluruh materi yang memakainya?" class="grid lg:grid-cols-[1fr_auto] gap-2 items-end">
               <input type="hidden" name="csrf_token" value="<?= admin_e(admin_csrf_token()) ?>">
               <input type="hidden" name="action" value="ppt_delete_file">
               <input type="hidden" name="course_id" value="<?= (int) ($editingCourse['id'] ?? 0) ?>">
@@ -128,7 +128,7 @@
                   <?php endforeach; ?>
                 </select>
               </div>
-              <button class="px-4 py-2 rounded-lg bg-rose-600 text-white text-sm font-semibold hover:bg-rose-700">Delete File</button>
+              <button class="admin-button-danger">Hapus file fisik</button>
             </form>
           </div>
         <?php endif; ?>

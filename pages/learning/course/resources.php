@@ -36,7 +36,7 @@ include __DIR__.'/../../../inc/header.php';
       <h1 class="text-3xl font-display font-bold"><?php echo htmlspecialchars((string) ($course['title'] ?? 'Course')); ?></h1>
       <p class="text-slate-500 mt-1"><?php echo htmlspecialchars((string) ($pageCfg['subtitle'] ?? 'Downloadable Resources')); ?></p>
     </div>
-    <a href="<?php echo $basePath; ?>/pages/learning/course/classroom?slug=<?php echo urlencode((string) ($course['slug'] ?? 'basic-iot-esp32')); ?>" class="px-4 py-2 rounded-lg border border-slate-200 text-sm font-semibold">Kembali ke Kelas</a>
+    <a href="<?php echo $basePath; ?>/pages/learning/course/classroom?slug=<?php echo urlencode((string) ($course['slug'] ?? 'basic-iot-esp32')); ?>" class="inline-flex min-h-11 items-center px-4 py-2 rounded-lg border border-slate-200 text-sm font-semibold">Kembali ke kelas</a>
   </div>
 
   <div class="space-y-4">
@@ -47,7 +47,7 @@ include __DIR__.'/../../../inc/header.php';
           <p class="text-xs text-slate-500 mt-1"><?php echo htmlspecialchars((string) $r['resource_type']); ?> | <?php echo htmlspecialchars((string) ($r['description'] ?? '')); ?></p>
         </div>
         <?php if (!empty($r['resource_url'])): ?>
-          <a href="<?php echo htmlspecialchars((string) $r['resource_url']); ?>" class="px-4 py-2 rounded-lg bg-blue-800 text-white text-sm font-semibold inline-flex items-center gap-2" download>
+          <a href="<?php echo htmlspecialchars((string) $r['resource_url']); ?>" class="min-h-11 px-4 py-2 rounded-lg bg-blue-800 text-white text-sm font-semibold inline-flex items-center gap-2" download>
             <span class="material-symbols-outlined text-base">download</span>
             Download
           </a>

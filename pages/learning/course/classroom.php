@@ -324,7 +324,7 @@ include __DIR__.'/../../../inc/header.php';
     <div class="grid lg:grid-cols-[320px_1fr] gap-6 min-h-[75vh]">
       <aside class="bg-white border border-slate-200 rounded-2xl overflow-hidden">
         <div class="p-5 border-b border-slate-100">
-          <h2 class="font-bold"><?php echo htmlspecialchars((string) ($pageCfg['subtitle'] ?? 'Course Content')); ?></h2>
+          <h2 class="font-bold"><?php echo htmlspecialchars((string) ($pageCfg['subtitle'] ?? 'Isi kursus')); ?></h2>
           <p class="text-xs text-slate-500 mt-1"><?php echo htmlspecialchars((string) ($course['title'] ?? '')); ?></p>
           <p class="text-xs text-slate-400 mt-1"><span id="progressLabel">0%</span> selesai</p>
         </div>
@@ -445,29 +445,29 @@ include __DIR__.'/../../../inc/header.php';
                       <div class="flex-1">
                         <div class="font-semibold">Hasil Quiz</div>
                         <div id="quizResultText" class="text-emerald-800">Skor: 0 (0/0 benar)</div>
-                        <button id="quizRetryBtn" type="button" class="mt-2 px-3 py-1.5 rounded-lg border border-emerald-300 bg-white text-emerald-700 text-xs font-semibold">Ulangi Quiz</button>
+                    <button id="quizRetryBtn" type="button" class="mt-2 min-h-11 px-3 py-2 rounded-lg border border-emerald-300 bg-white text-emerald-700 text-xs font-semibold">Ulangi kuis</button>
                       </div>
                     </div>
                   </div>
                   <div class="mt-4 flex justify-between">
-                    <button id="quizPrevBtn" type="button" class="px-3 py-1.5 rounded-lg border border-slate-200 text-sm font-semibold">Previous</button>
-                    <button id="quizNextBtn" type="button" class="px-3 py-1.5 rounded-lg bg-blue-800 text-white text-sm font-semibold">Next</button>
+                    <button id="quizPrevBtn" type="button" class="min-h-11 px-3 py-2 rounded-lg border border-slate-200 text-sm font-semibold">Sebelumnya</button>
+                    <button id="quizNextBtn" type="button" class="min-h-11 px-3 py-2 rounded-lg bg-blue-800 text-white text-sm font-semibold">Berikutnya</button>
                   </div>
                 </div>
 	            </div>
 	          </div>
 
           <div class="mt-6 flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
-            <button id="prevLessonBtn" type="button" class="px-4 py-2 rounded-lg border border-slate-200 font-semibold text-sm inline-flex items-center gap-1">
+            <button id="prevLessonBtn" type="button" class="min-h-11 px-4 py-2 rounded-lg border border-slate-200 font-semibold text-sm inline-flex items-center gap-1">
               <span class="material-symbols-outlined text-base">arrow_back</span>
               Previous
             </button>
             <div class="flex items-center gap-2">
-              <button id="markDoneBtn" type="button" class="px-4 py-2 rounded-lg bg-emerald-600 text-white font-semibold text-sm inline-flex items-center gap-1">
+              <button id="markDoneBtn" type="button" class="min-h-11 px-4 py-2 rounded-lg bg-emerald-600 text-white font-semibold text-sm inline-flex items-center gap-1">
                 <span class="material-symbols-outlined text-base">task_alt</span>
                 Mark Complete
               </button>
-              <button id="nextLessonBtn" type="button" class="px-4 py-2 rounded-lg bg-slate-900 text-white font-semibold text-sm inline-flex items-center gap-1">
+              <button id="nextLessonBtn" type="button" class="min-h-11 px-4 py-2 rounded-lg bg-slate-900 text-white font-semibold text-sm inline-flex items-center gap-1">
                 Next
                 <span class="material-symbols-outlined text-base">arrow_forward</span>
               </button>

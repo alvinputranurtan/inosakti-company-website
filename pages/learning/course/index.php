@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../lib.php';
+require_once __DIR__ . '/../../../inc/learning_ui.php';
 
 $slug = trim((string) ($_GET['slug'] ?? 'basic-iot-esp32'));
 $course = learning_fetch_course_by_slug($slug);
@@ -15,7 +16,7 @@ $pageLayout = is_array($pageCfg['layout'] ?? null) ? $pageCfg['layout'] : [];
 
 $title = (string) ($pageCfg['title'] ?? ($course['title'] ?? 'Basic IoT dengan ESP32 dari Nol sampai Siap Deploy'));
 $shortDescription = (string) ($pageCfg['description'] ?? ($course['short_description'] ?? 'Belajar IoT end-to-end: sensor, konektivitas WiFi, MQTT, dashboard, dan deployment mini project dengan ESP32.'));
-$image = (string) ($course['featured_image'] ?? 'https://images.unsplash.com/photo-1553406830-ef2513450d76?q=80&w=1600&auto=format&fit=crop');
+$image = learning_asset_url((string) ($course['featured_image'] ?? 'https://images.unsplash.com/photo-1553406830-ef2513450d76?q=80&w=1600&auto=format&fit=crop'),(string)$basePath);
 $price = (float) ($course['price'] ?? 450000);
 $heroBorderPreset = (string) ($pageLayout['hero_border_preset'] ?? 'border-white');
 $heroBgPreset = (string) ($pageLayout['hero_bg_preset'] ?? 'slate-cyan');
@@ -98,7 +99,7 @@ include __DIR__.'/../../../inc/header.php';
     <div class="grid lg:grid-cols-3 gap-10">
       <div class="lg:col-span-2 space-y-10">
         <section>
-          <h2 class="font-display text-2xl font-bold mb-6"><?php echo htmlspecialchars((string) ($pageLayout['syllabus_title'] ?? 'Syllabus')); ?></h2>
+          <h2 class="font-display text-2xl font-bold mb-6"><?php echo htmlspecialchars((string) ($pageLayout['syllabus_title'] ?? 'Struktur pembelajaran')); ?></h2>
           <?php if ($modules): ?>
             <div class="space-y-4">
               <?php foreach ($modules as $module): ?>
@@ -129,10 +130,10 @@ include __DIR__.'/../../../inc/header.php';
       <aside class="space-y-6">
         <div class="bg-white border border-slate-200 rounded-2xl p-6 sticky top-28 lg:mt-14">
           <div class="text-3xl font-bold mb-6">Rp <?php echo number_format($price, 0, ',', '.'); ?></div>
-          <a href="<?php echo $basePath; ?>/pages/learning/course/classroom?slug=<?php echo urlencode((string) ($course['slug'] ?? 'basic-iot-esp32')); ?>" class="w-full py-4 <?php echo htmlspecialchars($heroCtaBgClass); ?> <?php echo htmlspecialchars($heroCtaHoverClass); ?> text-white font-bold rounded-xl mb-4 inline-flex justify-center transition-colors">Enroll & Mulai</a>
+          <a href="<?php echo $basePath; ?>/pages/learning/course/classroom?slug=<?php echo urlencode((string) ($course['slug'] ?? 'basic-iot-esp32')); ?>" class="w-full py-4 <?php echo htmlspecialchars($heroCtaBgClass); ?> <?php echo htmlspecialchars($heroCtaHoverClass); ?> text-white font-bold rounded-xl mb-4 inline-flex justify-center transition-colors">Daftar dan mulai</a>
           <div class="text-sm text-slate-600 mt-2">
-            <div>Total resource: <?php echo count($resources); ?></div>
-            <div>Total modul: <?php echo count($modules); ?></div>
+            <div>Total sumber belajar: <?php echo count($resources); ?></div>
+            <div>Total bab: <?php echo count($modules); ?></div>
           </div>
         </div>
       </aside>
